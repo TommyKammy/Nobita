@@ -18,7 +18,7 @@ import type {
   Point,
   TextAlign,
 } from '@nobita/core';
-import { blockIcon, icon } from './icons.js';
+import { blockIcon, type IconName } from './icons.js';
 import type { MenuItem } from './menu.js';
 
 export interface SlashMenuContext {
@@ -130,46 +130,46 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
   const align = (
     name: string,
     value: TextAlign,
-    iconMarkup: string,
+    iconName: IconName,
     shortcut: string
   ): MenuItem => ({
     label: name,
-    icon: iconMarkup,
+    icon: iconName,
     group: 'Alignment',
     keywords: ['align', value, name.toLowerCase()],
     shortcut,
     action: () => context.alignBlock(value),
   });
   items.push(
-    align('Align left', 'left', icon.alignLeft, '⇧L'),
-    align('Align center', 'center', icon.alignCenter, '⇧E'),
-    align('Align right', 'right', icon.alignRight, '⇧R')
+    align('Align left', 'left', 'alignLeft', '⇧L'),
+    align('Align center', 'center', 'alignCenter', '⇧E'),
+    align('Align right', 'right', 'alignRight', '⇧R')
   );
 
   const dateItem = (
     label: string,
-    iconMarkup: string,
+    iconName: IconName,
     value: () => string
   ): MenuItem => ({
     label,
     description: value(),
-    icon: iconMarkup,
+    icon: iconName,
     group: 'Date',
     keywords: ['date', 'time', label.toLowerCase()],
     action: () => context.insertText(value()),
   });
   items.push(
-    dateItem('Today', icon.calendar, () => formatDateValue(new Date())),
-    dateItem('Tomorrow', icon.calendar, () => formatDateValue(addDays(new Date(), 1))),
-    dateItem('Yesterday', icon.calendar, () => formatDateValue(addDays(new Date(), -1))),
-    dateItem('Now', icon.clock, () => formatDateTimeValue(new Date()))
+    dateItem('Today', 'calendar', () => formatDateValue(new Date())),
+    dateItem('Tomorrow', 'calendar', () => formatDateValue(addDays(new Date(), 1))),
+    dateItem('Yesterday', 'calendar', () => formatDateValue(addDays(new Date(), -1))),
+    dateItem('Now', 'clock', () => formatDateTimeValue(new Date()))
   );
 
   items.push(
     {
       label: 'Table',
       description: 'Simple editable table',
-      icon: icon.table,
+      icon: 'table',
       group: 'Data',
       keywords: ['grid', 'spreadsheet', 'sheet', 'rows'],
       action: () => context.convert('table'),
@@ -177,7 +177,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     {
       label: 'Database',
       description: 'Rows with typed properties',
-      icon: icon.database,
+      icon: 'database',
       group: 'Data',
       keywords: ['properties', 'data', 'table', 'records', 'select'],
       action: () =>
@@ -191,7 +191,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     items.push({
       label: 'Link page',
       description: 'Insert a link to another page',
-      icon: icon.page,
+      icon: 'page',
       group: 'Pages',
       keywords: ['page', 'link', 'link-page', 'wiki', 'reference', 'subpage', '[['],
       action: () => context.linkPage?.(),
@@ -201,7 +201,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     items.push({
       label: 'New page',
       description: 'Create and link a new page',
-      icon: icon.plus,
+      icon: 'plus',
       group: 'Pages',
       keywords: ['page', 'new', 'new-page', 'subpage', 'create', 'doc'],
       action: () => context.createPage?.(),
@@ -212,7 +212,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     {
       label: 'Move Up',
       description: 'Move this block one position up',
-      icon: icon.arrowUp,
+      icon: 'arrowUp',
       group: 'Actions',
       keywords: ['move', 'up', 'moveup', 'shift', 'reorder'],
       action: () => context.moveBlock('before'),
@@ -220,7 +220,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     {
       label: 'Move Down',
       description: 'Move this block one position down',
-      icon: icon.arrowDown,
+      icon: 'arrowDown',
       group: 'Actions',
       keywords: ['move', 'down', 'movedown', 'shift', 'reorder'],
       action: () => context.moveBlock('after'),
@@ -228,7 +228,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     {
       label: 'Copy',
       description: 'Copy this block to the clipboard',
-      icon: icon.copy,
+      icon: 'copy',
       group: 'Actions',
       keywords: ['copy', 'clipboard', 'duplicate'],
       action: () => context.copyBlock(),
@@ -265,27 +265,27 @@ export function buildBlockMenuItems(context: BlockMenuContext): MenuItem[] {
     });
   }
 
-  const item = (label: string, glyph: string, action: () => void, shortcut?: string): MenuItem =>
+  const item = (label: string, glyph: IconName, action: () => void, shortcut?: string): MenuItem =>
     ({ label, icon: glyph, group: 'Actions', action, ...(shortcut && { shortcut }) });
   const changeIndent = (change: typeof indentBlock) => {
     const point = context.pointFromCaret();
     context.commit(change(context.getDoc(), blockId), { anchor: point, focus: point });
   };
   items.push(
-    { ...item('Copy', icon.copy, () => context.copyBlock(context.pointFromCaret().offset)),
+    { ...item('Copy', 'copy', () => context.copyBlock(context.pointFromCaret().offset)),
       description: 'Copy this block to the clipboard' },
-    item('Copy link', icon.link, context.copyLink),
-    item('Duplicate', icon.duplicate, () => {
+    item('Copy link', 'link', context.copyLink),
+    item('Duplicate', 'duplicate', () => {
       const copy = duplicateBlockTree(block);
       const next = insertBlockRelative(context.getDoc(), blockId, copy, 'after');
       const caret = { blockId: copy.id, offset: 0 };
       context.commit(next, { anchor: caret, focus: caret });
       context.focusBlock(copy.id, 0);
     }, '⌘D'),
-    item('Copy as Markdown', icon.copy, context.copyMarkdown),
-    item('Indent', icon.indent, () => changeIndent(indentBlock), 'Tab'),
-    item('Outdent', icon.outdent, () => changeIndent(dedentBlock), '⇧Tab'),
-    item('Delete', icon.trash, context.deleteBlock)
+    item('Copy as Markdown', 'copy', context.copyMarkdown),
+    item('Indent', 'indent', () => changeIndent(indentBlock), 'Tab'),
+    item('Outdent', 'outdent', () => changeIndent(dedentBlock), '⇧Tab'),
+    item('Delete', 'trash', context.deleteBlock)
   );
   return translateItems(items, context.t);
 }
@@ -293,12 +293,12 @@ export function buildBlockMenuItems(context: BlockMenuContext): MenuItem[] {
 export function buildMultiBlockMenuItems(context: MultiBlockMenuContext): MenuItem[] {
   const { t, count } = context;
   const group = t('Selected ({count} blocks)', count);
-  const item = (label: string, glyph: string, shortcut: string, action: () => void): MenuItem =>
+  const item = (label: string, glyph: IconName, shortcut: string, action: () => void): MenuItem =>
     ({ group, label: t(label, count), icon: glyph, shortcut, action });
   return [
-    item('Copy {count} blocks', icon.copy, '⌘C', context.copyBlocks),
-    { group, label: t('Copy as Markdown'), icon: icon.copy, action: context.copyMarkdown },
-    item('Duplicate {count} blocks', icon.duplicate, '⌘D', context.duplicateBlocks),
-    item('Delete {count} blocks', icon.trash, '⌫', context.deleteBlocks),
+    item('Copy {count} blocks', 'copy', '⌘C', context.copyBlocks),
+    { group, label: t('Copy as Markdown'), icon: 'copy', action: context.copyMarkdown },
+    item('Duplicate {count} blocks', 'duplicate', '⌘D', context.duplicateBlocks),
+    item('Delete {count} blocks', 'trash', '⌫', context.deleteBlocks),
   ];
 }

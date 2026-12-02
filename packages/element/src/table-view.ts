@@ -44,7 +44,7 @@ import {
   pointAnchor,
   type FloatingAnchor,
 } from './floating.js';
-import { icon } from './icons.js';
+import { iconSpan, type IconName } from './icons.js';
 import { renderInlineRuns } from './inline-dom.js';
 import { parseTsv, tsvCell } from './tsv.js';
 
@@ -510,7 +510,7 @@ export class SimpleTableView {
         axis: 'row' | 'column' | 'corner',
         onClick: () => void
       ): HTMLButtonElement => {
-        const button = btn(className, { html: icon.plus, ariaLabel });
+        const button = btn(className, { icon: 'plus', ariaLabel });
         button.addEventListener(
           'pointerdown',
           event => this.#beginAddDrag(event, axis),
@@ -1438,13 +1438,12 @@ export class SimpleTableView {
     action: () => void,
     disabled = false,
     danger = false,
-    iconMarkup?: string
+    iconName?: IconName
   ): void {
     const text = this.#host.t(label);
     const button = btn(danger ? 'danger' : undefined, { disabled });
-    if (iconMarkup) {
-      const glyph = el('span');
-      glyph.innerHTML = iconMarkup;
+    if (iconName) {
+      const glyph = iconSpan(iconName);
       button.append(glyph, el('span', undefined, text));
     } else {
       button.textContent = text;
@@ -1524,7 +1523,7 @@ export class SimpleTableView {
         () => this.#clearSelectedCells(),
         false,
         false,
-        icon.x
+        'x'
       );
     }
     this.#addMenuItem(
@@ -1536,7 +1535,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.arrowUp
+      'arrowUp'
     );
     this.#addMenuItem(
       actions,
@@ -1547,7 +1546,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.arrowDown
+      'arrowDown'
     );
     this.#addMenuItem(
       actions,
@@ -1558,7 +1557,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.duplicate
+      'duplicate'
     );
     this.#addMenuItem(
       actions,
@@ -1566,7 +1565,7 @@ export class SimpleTableView {
       () => this.#host.commit(clearTableRow(this.#data, rowId)),
       false,
       false,
-      icon.x
+      'x'
     );
     this.#addMenuItem(
       actions,
@@ -1577,7 +1576,7 @@ export class SimpleTableView {
       },
       this.#data.rows.length <= 1,
       true,
-      icon.trash
+      'trash'
     );
     this.#addMenuItem(
       actions,
@@ -1588,7 +1587,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.arrowLeft
+      'arrowLeft'
     );
     this.#addMenuItem(
       actions,
@@ -1599,7 +1598,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.arrowRight
+      'arrowRight'
     );
     this.#addMenuItem(
       actions,
@@ -1610,7 +1609,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.duplicate
+      'duplicate'
     );
     this.#addMenuItem(
       actions,
@@ -1621,7 +1620,7 @@ export class SimpleTableView {
       },
       this.#data.columns.length <= 1,
       true,
-      icon.trash
+      'trash'
     );
     content.append(actions);
     this.#showMenu(anchor, content);
@@ -1662,8 +1661,8 @@ export class SimpleTableView {
         );
       }
     };
-    const prevIcon = isRow ? icon.arrowUp : icon.arrowLeft;
-    const nextIcon = isRow ? icon.arrowDown : icon.arrowRight;
+    const prevIcon = isRow ? 'arrowUp' : 'arrowLeft';
+    const nextIcon = isRow ? 'arrowDown' : 'arrowRight';
     this.#addMenuItem(
       actions,
       isRow ? 'Insert Above' : 'Insert Left',
@@ -1716,7 +1715,7 @@ export class SimpleTableView {
       },
       false,
       false,
-      icon.duplicate
+      'duplicate'
     );
     this.#addMenuItem(
       actions,
@@ -1727,7 +1726,7 @@ export class SimpleTableView {
         ),
       false,
       false,
-      icon.x
+      'x'
     );
     this.#addMenuItem(
       actions,
@@ -1738,7 +1737,7 @@ export class SimpleTableView {
       },
       items.length <= 1,
       true,
-      icon.trash
+      'trash'
     );
     content.append(actions);
     this.#showMenu(anchor, content);

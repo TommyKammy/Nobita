@@ -1,11 +1,12 @@
 import type { Translate } from './dictionary.js';
 import { el } from './dom.js';
 import { dismissFloating, placeFloating } from './floating.js';
+import { createIcon, type IconName } from './icons.js';
 
 export interface MenuItem {
   label: string;
   description?: string;
-  icon: string;
+  icon: IconName | { text: string };
   group?: string;
   keywords?: readonly string[];
   englishLabel?: string;
@@ -187,7 +188,9 @@ export class Menu {
       row.id = `nb-menu-item-${index}`;
 
       const icon = el('span', 'nb-menu-icon');
-      icon.innerHTML = item.icon;
+      icon.append(typeof item.icon === 'string'
+        ? createIcon(item.icon)
+        : el('span', undefined, item.icon.text));
 
       const copy = el('span', 'nb-menu-copy');
       copy.append(el('span', 'nb-menu-label', item.label));

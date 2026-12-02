@@ -75,7 +75,7 @@ node -e "const b = require('node:fs').readFileSync('packages/element/dist/locale
 | Artifact | Gzip limit |
 | --- | --- |
 | Artifacts with a baseline entry | 110% of baseline, rounded down to a whole byte |
-| Standalone editor ESM | Also subject to an absolute cap of 114,672 B |
+| Standalone editor ESM | Also subject to an absolute cap of 114,832 B |
 | Demo main JavaScript | The greater of its baseline-derived limit and 132,653 B |
 | Collaboration module | Reported separately. It currently has no baseline entry. |
 

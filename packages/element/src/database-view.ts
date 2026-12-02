@@ -46,7 +46,7 @@ import type {
 } from '@nobita/core';
 import { handleHistoryKey, nativeSelection, placeCaret } from './dom.js';
 import { beginWindowDrag, pointAnchor } from './floating.js';
-import { icon } from './icons.js';
+import { iconSpan } from './icons.js';
 import { parseTsv, tsvCell } from './tsv.js';
 import {
   type CellKind,
@@ -819,8 +819,7 @@ export class DatabaseView {
     const head = el('div', 'nb-db-head');
     const headTop = el('div', 'nb-db-head-top');
     const title = el('span', 'nb-db-title');
-    const titleIcon = document.createElement('span');
-    titleIcon.innerHTML = this.#data.variant === 'table' ? icon.table : icon.database;
+    const titleIcon = iconSpan(this.#data.variant === 'table' ? 'table' : 'database');
     const titleInput = el('input', 'nb-db-title-input');
     titleInput.value = this.#data.title ?? '';
     titleInput.placeholder = this.#data.variant === 'table' ? this.#host.t('Untitled table') : this.#host.t('Untitled database');
@@ -840,7 +839,7 @@ export class DatabaseView {
     this.#renderToolButtons(view, tools);
     if (!this.#readonly) {
       const addRecord = btn('nb-db-btn nb-db-new-record-toolbar', {
-        html: icon.plus, label: this.#host.t('New Record'),
+        icon: 'plus', label: this.#host.t('New Record'),
         title: this.#host.t('Add record'),
       });
       addRecord.addEventListener('click', () => {
@@ -983,8 +982,7 @@ export class DatabaseView {
       });
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', String(item.id === view.id));
-      const typeIcon = el('span', 'nb-db-viewtab-icon');
-      typeIcon.innerHTML = item.type === 'board' ? icon.database : icon.table;
+      const typeIcon = iconSpan(item.type === 'board' ? 'database' : 'table', 'nb-db-viewtab-icon');
       button.append(typeIcon, el('span', undefined, item.name));
       button.addEventListener(
         'click',
@@ -1015,7 +1013,7 @@ export class DatabaseView {
       const viewId = this.#activeView().id;
       const activeFilterCount = databaseFilterGroup(view).conditions.length;
       const filter = btn('nb-db-btn', {
-        html: icon.filter,
+        icon: 'filter',
         labelClass: 'nb-db-btn-label',
         label: activeFilterCount > 0 ? this.#host.t('Filter ({count})', activeFilterCount) : this.#host.t('Filter'),
         title: this.#host.t('Filter rows'),
@@ -1052,7 +1050,7 @@ export class DatabaseView {
     this.#renderSearch(tools);
 
     if (this.#readonly) return;
-    const options = iconBtn('nb-db-btn nb-db-viewmore', icon.more, this.#host.t('View settings'));
+    const options = iconBtn('nb-db-btn nb-db-viewmore', 'more', this.#host.t('View settings'));
     options.addEventListener('click', () => this.#popovers.openViewMenu(options), {
       signal: this.#events.signal,
     });
@@ -1061,7 +1059,7 @@ export class DatabaseView {
 
   #renderSearch(tools: HTMLElement): void {
     const wrap = el('div', 'nb-db-search-wrap');
-    const toggle = iconBtn('nb-db-search-toggle', icon.search, this.#host.t('Search'), {
+    const toggle = iconBtn('nb-db-search-toggle', 'search', this.#host.t('Search'), {
       title: this.#host.t('Search rows'),
     });
     const search = el('input', 'nb-db-search');
@@ -1069,7 +1067,7 @@ export class DatabaseView {
     search.placeholder = this.#host.t('Search');
     search.value = this.#searchQuery;
     search.setAttribute('aria-label', this.#host.t('Search rows'));
-    const clear = iconBtn('nb-db-search-clear', icon.x, this.#host.t('Clear search'));
+    const clear = iconBtn('nb-db-search-clear', 'x', this.#host.t('Clear search'));
 
     const setOpen = (open: boolean): void => {
       this.#searchOpen = open;
@@ -1215,7 +1213,7 @@ export class DatabaseView {
         }, { signal: this.#contentEvents.signal });
         const addRow = iconBtn(
           'nb-db-group-add',
-          icon.plus,
+          'plus',
           this.#host.t('Add row to {name}', group.label || this.#host.t('group')),
           { title: this.#host.t('Add row to group'), disabled: this.#readonly }
         );
@@ -1308,8 +1306,7 @@ export class DatabaseView {
         ariaLabel: this.#host.t('Edit column {name}', column.name),
         disabled: this.#readonly,
       });
-      const typeIcon = el('span', 'nb-db-typeicon');
-      typeIcon.innerHTML = TYPE_ICON[column.type] ?? icon.text;
+      const typeIcon = iconSpan(TYPE_ICON[column.type] ?? 'text', 'nb-db-typeicon');
       button.append(typeIcon, el('span', 'nb-db-colname', column.name));
       const sortIndex = sorts.findIndex(sort => sort.columnId === column.id);
       if (sortIndex >= 0) {
@@ -1318,8 +1315,7 @@ export class DatabaseView {
           el('span', 'nb-db-sort', sorts.length > 1 ? `${sortIndex + 1}${direction}` : direction)
         );
       }
-      const chevron = el('span', 'nb-db-colhead-chevron');
-      chevron.innerHTML = icon.chevron;
+      const chevron = iconSpan('chevron', 'nb-db-colhead-chevron');
       button.append(chevron);
       const resizer = el('span', 'nb-db-resizer');
       resizer.setAttribute('role', 'separator');
@@ -1333,7 +1329,7 @@ export class DatabaseView {
     headRow.append(spacerHead);
     const addHead = el('th', 'nb-db-add-column-head');
     if (!this.#readonly) {
-      addHead.append(iconBtn('nb-db-add-column', icon.plus, this.#host.t('Add column')));
+      addHead.append(iconBtn('nb-db-add-column', 'plus', this.#host.t('Add column')));
     }
     headRow.append(addHead);
     thead.append(headRow);
@@ -1473,8 +1469,8 @@ export class DatabaseView {
     tr.classList.toggle('is-row-selected', this.#selectedRows.has(row.id));
     const handle = el('td', 'nb-db-handle');
     if (!this.#readonly) {
-      const grip = iconBtn('nb-db-row-grip', icon.more, this.#host.t('Select row'));
-      const check = iconBtn('nb-db-row-check', icon.checkboxSquare, this.#host.t('Select row'), {
+      const grip = iconBtn('nb-db-row-grip', 'more', this.#host.t('Select row'));
+      const check = iconBtn('nb-db-row-check', 'checkboxSquare', this.#host.t('Select row'), {
         dataset: { rowId: row.id },
       });
       check.setAttribute('role', 'checkbox');
@@ -1496,9 +1492,9 @@ export class DatabaseView {
 
   #renderRowOperations(): HTMLElement {
     const ops = el('div', 'nb-db-row-ops');
-    ops.append(iconBtn('nb-db-row-expand', icon.expand, this.#host.t('Expand row')));
+    ops.append(iconBtn('nb-db-row-expand', 'expand', this.#host.t('Expand row')));
     if (!this.#readonly) {
-      ops.append(iconBtn('nb-db-rowmenu', icon.more, this.#host.t('Row actions')));
+      ops.append(iconBtn('nb-db-rowmenu', 'more', this.#host.t('Row actions')));
     }
     return ops;
   }
@@ -1542,8 +1538,7 @@ export class DatabaseView {
       const addRowCell = document.createElement('td');
       addRowCell.colSpan = Math.max(1, columns.length + 3);
       const addRow = btn('nb-db-new-record');
-      const addRowLabel = el('span', 'nb-db-new-record-label');
-      addRowLabel.innerHTML = icon.plus;
+      const addRowLabel = iconSpan('plus', 'nb-db-new-record-label');
       addRowLabel.append(el('span', undefined, this.#host.t('New Record')));
       addRow.append(addRowLabel);
       addRow.addEventListener('click', () => this.#addRow(undefined, groupKey), {
@@ -2060,7 +2055,7 @@ export class DatabaseView {
     cell: DatabaseCell | undefined
   ): void {
     const signal = this.#contentEvents.signal;
-    const button = iconBtn('nb-db-check', icon.check, column.name, {
+    const button = iconBtn('nb-db-check', 'check', column.name, {
       disabled: this.#readonly,
     });
     button.setAttribute('role', 'checkbox');

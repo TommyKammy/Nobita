@@ -5,7 +5,7 @@ import type { BlockHost } from './bridge.js';
 import { DatabaseView, type DatabaseHost } from './database-view.js';
 import { SimpleTableView } from './table-view.js';
 import { el, domPointToOffset, nativeSelection } from './dom.js';
-import { icon } from './icons.js';
+import { createIcon } from './icons.js';
 import { renderInlineRuns } from './inline-dom.js';
 
 const CODE_LANGUAGES = [
@@ -33,19 +33,8 @@ const CALLOUT_TONES = [
   { value: 'danger', label: 'Danger' },
 ] as const;
 
-const gutterIcons = new Map<string, Node>();
-
 function gutterButton(kind: 'add' | 'drag', label: string, title = label): HTMLButtonElement {
-  const button = btn(`nb-gutter-btn nb-${kind}`, { ariaLabel: label, title });
-  let template = gutterIcons.get(kind);
-  if (!template) {
-    button.innerHTML = kind === 'add' ? icon.plus : icon.drag;
-    template = button.firstChild!;
-    gutterIcons.set(kind, template.cloneNode(true));
-  } else {
-    button.append(template.cloneNode(true));
-  }
-  return button;
+  return btn(`nb-gutter-btn nb-${kind}`, { icon: kind === 'add' ? 'plus' : 'drag', ariaLabel: label, title });
 }
 
 export interface BlockRenderContext {
@@ -386,7 +375,7 @@ export class BlockView {
       (pageId ? this.#host.t('Untitled page') : this.#host.t('Missing page'));
     const pageIcon = info?.icon ?? block.props.pageIcon;
     if (pageIcon) this.#pageIcon.textContent = pageIcon;
-    else this.#pageIcon.innerHTML = icon.page;
+    else this.#pageIcon.replaceChildren(createIcon('page'));
     this.#pageLabel.textContent = title;
     this.#pageLink.dataset.pageId = pageId;
     this.#pageLink.dataset.missing = String(!pageId);
@@ -453,7 +442,7 @@ export class BlockView {
         box.setAttribute('role', 'checkbox');
         box.setAttribute('aria-checked', String(Boolean(block.props.checked)));
         box.setAttribute('aria-label', block.props.checked ? this.#host.t('Mark as not done') : this.#host.t('Mark as done'));
-        box.innerHTML = icon.check;
+        box.append(createIcon('check'));
         box.addEventListener('mousedown', event => event.preventDefault());
         box.addEventListener('click', event => {
           event.preventDefault();
@@ -464,7 +453,7 @@ export class BlockView {
         break;
       }
       case 'callout':
-        this.#marker.innerHTML = icon.callout;
+        this.#marker.append(createIcon('callout'));
         break;
       default:
         this.#marker.style.display = 'none';
