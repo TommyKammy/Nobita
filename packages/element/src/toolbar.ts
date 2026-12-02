@@ -12,7 +12,7 @@ import type {
   TextAlign,
 } from '@nobita/core';
 import { dismissFloating, placeFloating } from './floating.js';
-import { blockIcon, icon } from './icons.js';
+import { blockIcon, createIcon, iconSpan, type IconName } from './icons.js';
 import { PopoverList, type PopoverRow } from './popover.js';
 
 export type ToolbarMark = BooleanMarkKey;
@@ -26,10 +26,10 @@ const INLINE_ORDER: readonly (ToolbarMark | 'link')[] = [
   'underline',
 ];
 
-const ALIGN_BUTTONS: readonly { align: TextAlign; label: string; icon: string }[] = [
-  { align: 'left', label: 'Align left', icon: icon.alignLeft },
-  { align: 'center', label: 'Align center', icon: icon.alignCenter },
-  { align: 'right', label: 'Align right', icon: icon.alignRight },
+const ALIGN_BUTTONS: readonly { align: TextAlign; label: string; icon: IconName }[] = [
+  { align: 'left', label: 'Align left', icon: 'alignLeft' },
+  { align: 'center', label: 'Align center', icon: 'alignCenter' },
+  { align: 'right', label: 'Align right', icon: 'alignRight' },
 ];
 
 const capitalize = (value: string): string =>
@@ -56,17 +56,45 @@ const COLOR_SECTIONS: readonly {
   { kind: 'background', title: 'Background', defaultLabel: 'Default Background' },
 ];
 
+function toolButton(
+  key: string,
+  name: IconName,
+  label: string,
+  action: () => void,
+  { title = label, dropdown = false, groupStart = false } = {}
+): HTMLButtonElement {
+  const className = 'nb-tool' + (dropdown ? ' nb-tool-dropdown' : '') + (groupStart ? ' nb-tool-group-start' : '');
+  const button = btn(className, { icon: name });
+  button.dataset.key = key;
+  button.setAttribute('aria-label', label);
+  button.title = title;
+  if (dropdown) {
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    button.append(iconSpan('chevron', 'nb-chev'));
+  }
+  button.addEventListener('pointerdown', event => event.preventDefault());
+  button.addEventListener('click', event => {
+    event.preventDefault();
+    action();
+  });
+  return button;
+}
+
 function labeledRow<T>(
   value: T,
   key: string,
   label: string,
-  iconMarkup: string
+  iconName: IconName
 ): PopoverRow<T> {
   const button = btn('nb-popover-row');
   button.setAttribute('role', 'menuitemradio');
   button.setAttribute('aria-label', label);
-  button.innerHTML = `<span class="nb-align-icon">${iconMarkup}</span><span class="nb-align-label"></span><span class="nb-popover-check">${icon.check}</span>`;
-  button.querySelector('.nb-align-label')!.textContent = label;
+  button.append(
+    iconSpan(iconName, 'nb-align-icon'),
+    el('span', 'nb-align-label', label),
+    iconSpan('check', 'nb-popover-check')
+  );
   return { key, value, element: button };
 }
 
@@ -203,85 +231,34 @@ export class Toolbar {
     this.element.setAttribute('aria-label', t('Text formatting'));
     this.element.style.visibility = 'hidden';
 
-    const turnInto = btn('nb-tool nb-tool-dropdown');
-    turnInto.dataset.key = 'turn-into';
-    turnInto.setAttribute('aria-label', t('Turn into'));
-    turnInto.setAttribute('aria-haspopup', 'menu');
-    turnInto.setAttribute('aria-expanded', 'false');
-    turnInto.title = t('Turn into');
-    turnInto.innerHTML = `${icon.turnInto}<span class="nb-chev">${icon.chevron}</span>`;
-    turnInto.addEventListener('pointerdown', event => event.preventDefault());
-    turnInto.addEventListener('click', event => {
-      event.preventDefault();
-      this.#toggleTurnInto();
+    this.#turnIntoButton = toolButton('turn-into', 'turnInto', t('Turn into'), () => this.#toggleTurnInto(), {
+      dropdown: true,
     });
-    this.#turnIntoButton = turnInto;
-    this.element.append(turnInto);
-
-    const align = btn('nb-tool nb-tool-dropdown nb-tool-group-start');
-    align.dataset.key = 'align';
-    align.setAttribute('aria-label', t('Alignment: Left'));
-    align.setAttribute('aria-haspopup', 'menu');
-    align.setAttribute('aria-expanded', 'false');
-    align.title = t('Alignment');
-    align.innerHTML = `${icon.alignLeft}<span class="nb-chev">${icon.chevron}</span>`;
-    align.addEventListener('pointerdown', event => event.preventDefault());
-    align.addEventListener('click', event => {
-      event.preventDefault();
-      this.#toggleAlign();
+    this.#alignButton = toolButton('align', 'alignLeft', t('Alignment: Left'), () => this.#toggleAlign(), {
+      title: t('Alignment'), dropdown: true, groupStart: true,
     });
-    this.#alignButton = align;
-    this.element.append(align);
+    this.element.append(this.#turnIntoButton, this.#alignButton);
 
     for (const key of INLINE_ORDER) {
       if (key === 'link') {
-        const link = btn('nb-tool');
-        link.dataset.key = 'link';
-        link.setAttribute('aria-label', t('Add link'));
-        link.title = t('Link · K');
-        link.innerHTML = icon.link;
-        link.addEventListener('pointerdown', event => event.preventDefault());
-        link.addEventListener('click', event => {
-          event.preventDefault();
-          this.#onLink();
-        });
-        this.#linkButton = link;
-        this.element.append(link);
+        this.#linkButton = toolButton(key, 'link', t('Add link'), () => this.#onLink(), { title: t('Link · K') });
+        this.element.append(this.#linkButton);
         continue;
       }
       const button = formattingControls.find(item => item.key === key);
       if (!button) continue;
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.className =
-        key === 'bold' ? 'nb-tool nb-tool-group-start' : 'nb-tool';
-      element.dataset.key = button.key;
-      element.setAttribute('aria-label', `${t(button.label)} (${button.shortcut})`);
-      element.title = `${t(button.label)} · ${button.shortcut}`;
-      element.innerHTML = button.icon;
-      element.addEventListener('pointerdown', event => event.preventDefault());
-      element.addEventListener('click', event => {
-        event.preventDefault();
-        this.#onToggle(button.key);
+      const label = t(button.label);
+      const element = toolButton(key, button.icon, `${label} (${button.shortcut})`, () => this.#onToggle(key), {
+        title: `${label} · ${button.shortcut}`, groupStart: key === 'bold',
       });
       this.#buttons.set(button.key, element);
       this.element.append(element);
     }
 
-    const color = btn('nb-tool nb-tool-dropdown nb-tool-group-start');
-    color.dataset.key = 'color';
-    color.setAttribute('aria-label', t('Highlight'));
-    color.setAttribute('aria-haspopup', 'menu');
-    color.setAttribute('aria-expanded', 'false');
-    color.title = t('Highlight');
-    color.innerHTML = `${icon.highlight}<span class="nb-chev">${icon.chevron}</span>`;
-    color.addEventListener('pointerdown', event => event.preventDefault());
-    color.addEventListener('click', event => {
-      event.preventDefault();
-      this.#toggleColor();
+    this.#colorButton = toolButton('color', 'highlight', t('Highlight'), () => this.#toggleColor(), {
+      dropdown: true, groupStart: true,
     });
-    this.#colorButton = color;
-    this.element.append(color);
+    this.element.append(this.#colorButton);
   }
 
   get isVisible(): boolean {
@@ -380,13 +357,13 @@ export class Toolbar {
   }
 
   #setAlignIcon(align: TextAlign): void {
-    const markup =
+    const name =
       align === 'center'
-        ? icon.alignCenter
+        ? 'alignCenter'
         : align === 'right'
-          ? icon.alignRight
-          : icon.alignLeft;
-    this.#alignButton.innerHTML = `${markup}<span class="nb-chev">${icon.chevron}</span>`;
+          ? 'alignRight'
+          : 'alignLeft';
+    this.#alignButton.firstElementChild!.replaceWith(createIcon(name));
     this.#alignButton.setAttribute(
       'aria-label',
       this.t(`Alignment: ${align.charAt(0).toUpperCase()}${align.slice(1)}`)

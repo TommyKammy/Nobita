@@ -1,6 +1,5 @@
 import { createTranslator, type NobitaDictionary, type Translate } from './dictionary.js';
 import type { CollaborationAdapter } from '@nobita/core';
-import { icon } from './icons.js';
 import { styles } from './styles.js';
 import { Virtualizer } from './virtualizer.js';
 import {
@@ -3430,7 +3429,7 @@ export class NobitaEditor implements BlockHost {
   ): MenuItem[] {
     return items.map(item => ({
       label: item.label,
-      icon: icon.user,
+      icon: 'user',
       group: this.t('Mentions'),
       keywords: [item.id, ...(item.keywords ?? [])],
       action: () => this.#insertMention(mention, item),
@@ -3603,12 +3602,10 @@ export class NobitaEditor implements BlockHost {
   #pageLinkMenuItems(items: readonly PageInfo[], state: PageLinkState): MenuItem[] {
     const out: MenuItem[] = items.map(page => {
       const title = page.title.trim() || this.t('Untitled page');
-      const iconHtml = page.icon?.trim()
-        ? `<span>${escapeMenuText(page.icon.trim())}</span>`
-        : icon.page;
+      const iconText = page.icon?.trim();
       return {
         label: title,
-        icon: iconHtml,
+        icon: iconText ? { text: iconText } : 'page',
         group: this.t('Pages'),
         keywords: [page.id, title],
         action: () => this.#insertPageLinkFromState(state, page),
@@ -3623,7 +3620,7 @@ export class NobitaEditor implements BlockHost {
       out.push({
         label: this.t('Create "{name}"', trimmed),
         description: this.t('New page'),
-        icon: icon.plus,
+        icon: 'plus',
         group: this.t('Create'),
         keywords: [trimmed, 'create', 'new'],
         action: () => void this.#createAndInsertPage(state, trimmed),
@@ -3863,7 +3860,7 @@ export class NobitaEditor implements BlockHost {
           items.push({
             label: command.label,
             ...(command.keywords && { keywords: command.keywords }),
-            icon: icon.file,
+            icon: 'file',
             action: () => this.#insertSlashBlock(slash, command),
           });
         }
@@ -4171,17 +4168,6 @@ export class NobitaEditor implements BlockHost {
 function caretSelection(point: Point): EditorSelection {
   return { anchor: point, focus: point };
 }
-
-function escapeMenuText(text: string): string {
-  return text
-    .replace(/&/gu, '&amp;')
-    .replace(/</gu, '&lt;')
-    .replace(/>/gu, '&gt;')
-    .replace(/"/gu, '&quot;');
-}
-
-
-
 
 function replaceBlockText(doc: Doc, blockId: string, runs: Block['text']): Doc {
   return updateBlock(doc, blockId, block => block.text === runs ? block : { ...block, text: runs });

@@ -15,7 +15,7 @@ import type {
 } from '@nobita/core';
 import { handleHistoryKey, placeCaret } from './dom.js';
 import { pointAnchor, type FloatingAnchor } from './floating.js';
-import { icon } from './icons.js';
+import { iconSpan } from './icons.js';
 import {
   TYPE_ICON,
   btn,
@@ -141,22 +141,21 @@ export class DatabaseBoardController {
       const groupColumn = view.groupBy
         ? data.columns.find(item => item.id === view.groupBy)
         : undefined;
-      const groupIcon = el('span', 'nb-db-board-group-icon');
-      groupIcon.innerHTML = groupColumn
-        ? TYPE_ICON[groupColumn.type] ?? icon.text
-        : icon.database;
+      const groupIcon = iconSpan(groupColumn
+        ? TYPE_ICON[groupColumn.type] ?? 'text'
+        : 'database', 'nb-db-board-group-icon');
       const label = el('span', 'nb-db-board-group-label', group.label);
       const count = el('span', 'nb-db-board-count', String(group.rows.length));
       titleWrap.append(groupIcon, label, count);
       heading.append(titleWrap);
       if (!readonly) {
         const ops = el('div', 'nb-db-board-group-ops');
-        const add = iconBtn('nb-db-board-group-op', icon.plus, this.#ctx.t('Add card'));
+        const add = iconBtn('nb-db-board-group-op', 'plus', this.#ctx.t('Add card'));
         add.addEventListener('click', event => {
           event.stopPropagation();
           this.addCard(view, view.groupBy ? group.key : undefined, 'start');
         }, { signal });
-        const more = iconBtn('nb-db-board-group-op', icon.more, this.#ctx.t('Group actions'));
+        const more = iconBtn('nb-db-board-group-op', 'more', this.#ctx.t('Group actions'));
         more.addEventListener('click', event => {
           event.stopPropagation();
           this.openGroupMenu(more, view, group.key, group.rows);
@@ -174,7 +173,7 @@ export class DatabaseBoardController {
         cards.append(el('div', 'nb-db-board-empty', this.#ctx.t('No cards')));
       }
       if (!readonly) {
-        const add = btn('nb-db-board-add', { html: icon.plus, label: this.#ctx.t('Add') });
+        const add = btn('nb-db-board-add', { icon: 'plus', label: this.#ctx.t('Add') });
         add.addEventListener('click', () => {
           this.addCard(view, view.groupBy ? group.key : undefined, 'end');
         }, { signal });
@@ -433,12 +432,12 @@ export class DatabaseBoardController {
     if (fields) card.append(fields);
     if (!readonly) {
       const ops = el('div', 'nb-db-card-ops');
-      const expand = iconBtn('nb-db-card-op', icon.expand, this.#ctx.t('Open record'));
+      const expand = iconBtn('nb-db-card-op', 'expand', this.#ctx.t('Open record'));
       expand.addEventListener('click', event => {
         event.stopPropagation();
         this.#ctx.openDetailPanel(row.id);
       }, { signal });
-      const more = iconBtn('nb-db-card-op', icon.more, this.#ctx.t('Card actions'));
+      const more = iconBtn('nb-db-card-op', 'more', this.#ctx.t('Card actions'));
       more.addEventListener('click', event => {
         event.stopPropagation();
         this.#ctx.openRowPopover(row.id, more);
@@ -493,8 +492,7 @@ export class DatabaseBoardController {
       if (!display) continue;
       const field = el('span', 'nb-db-card-field');
       field.title = `${column.name}: ${display}`;
-      const fieldIcon = el('span', 'nb-db-card-field-icon');
-      fieldIcon.innerHTML = TYPE_ICON[column.type] ?? icon.text;
+      const fieldIcon = iconSpan(TYPE_ICON[column.type] ?? 'text', 'nb-db-card-field-icon');
       field.append(fieldIcon, el('span', undefined, display));
       fields.append(field);
     }

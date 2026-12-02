@@ -8,7 +8,7 @@ const baselinePath = join(root, 'benchmarks', 'size-baseline.json');
 const strict = process.argv.includes('--strict');
 const write = process.argv.includes('--write');
 const threshold = 0.10;
-const editorGzipLimit = 114_672;
+const editorGzipLimit = 114_832;
 const demoGzipLimit = 132_653;
 
 async function bundleCore(entry) {

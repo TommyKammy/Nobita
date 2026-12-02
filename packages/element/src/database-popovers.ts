@@ -33,7 +33,7 @@ import type {
   DatabaseViewColumn,
 } from '@nobita/core';
 import { openAnchoredPopover, type FloatingAnchor } from './floating.js';
-import { icon } from './icons.js';
+import type { IconName } from './icons.js';
 import {
   COLUMN_TYPES,
   FILTER_LABELS,
@@ -197,7 +197,7 @@ export class DatabasePopoversController {
     const buttons = el('div');
     for (const type of ['table', 'board'] as const) {
       const button = btn('nb-db-view-layout-btn', {
-        html: type === 'table' ? icon.table : icon.database,
+        icon: type === 'table' ? 'table' : 'database',
         label: type === 'table' ? this.#ctx.t('Table') : this.#ctx.t('Board'),
         dataset: { active: String(view.type === type) },
       });
@@ -328,12 +328,12 @@ export class DatabasePopoversController {
     if (count !== undefined) {
       row.append(el('span', 'nb-db-group-count', String(count)));
     }
-    const up = iconBtn('nb-db-property-move', icon.arrowUp, this.#ctx.t('Move {name} up', subject), {
+    const up = iconBtn('nb-db-property-move', 'arrowUp', this.#ctx.t('Move {name} up', subject), {
       title: kind ? this.#ctx.t('Move {name} up', kind) : this.#ctx.t('Move up'),
       disabled: first,
     });
     up.addEventListener('click', () => onMove(-1), { signal });
-    const down = iconBtn('nb-db-property-move', icon.arrowDown, this.#ctx.t('Move {name} down', subject), {
+    const down = iconBtn('nb-db-property-move', 'arrowDown', this.#ctx.t('Move {name} down', subject), {
       title: kind ? this.#ctx.t('Move {name} down', kind) : this.#ctx.t('Move down'),
       disabled: last,
     });
@@ -341,7 +341,7 @@ export class DatabasePopoversController {
     const toggleLabel = this.#ctx.t(hidden ? 'Show {name}' : 'Hide {name}', kind ? subject : this.#ctx.t('property'));
     const toggle = iconBtn(
       'nb-db-property-eye',
-      hidden ? icon.expand : icon.checkboxSquare,
+      hidden ? 'expand' : 'checkboxSquare',
       toggleLabel,
       {
         ...(kind ? { title: this.#ctx.t(hidden ? 'Show {name}' : 'Hide {name}', kind) } : {}),
@@ -469,7 +469,7 @@ export class DatabasePopoversController {
         direction.addEventListener('change', () => {
           sort.direction = direction.value === 'desc' ? 'desc' : 'asc';
         });
-        const remove = iconBtn('nb-db-filter-remove', icon.x, this.#ctx.t('Remove sort'));
+        const remove = iconBtn('nb-db-filter-remove', 'x', this.#ctx.t('Remove sort'));
         remove.addEventListener('click', () => {
           draft.splice(index, 1);
           render();
@@ -626,7 +626,7 @@ export class DatabasePopoversController {
     const row = el('div', 'nb-db-filter-row');
     if (!column) {
       row.textContent = this.#ctx.t('This filter references a deleted column.');
-      const remove = iconBtn('nb-db-filter-remove', icon.x, this.#ctx.t('Remove filter'));
+      const remove = iconBtn('nb-db-filter-remove', 'x', this.#ctx.t('Remove filter'));
       remove.addEventListener('click', () => {
         parent.conditions = parent.conditions.filter(item => item !== filter);
         render();
@@ -716,7 +716,7 @@ export class DatabasePopoversController {
         row.append(input);
       }
     }
-    const remove = iconBtn('nb-db-filter-remove', icon.x, this.#ctx.t('Remove filter'));
+    const remove = iconBtn('nb-db-filter-remove', 'x', this.#ctx.t('Remove filter'));
     remove.addEventListener('click', () => {
       parent.conditions = parent.conditions.filter(item => item !== filter);
       render();
@@ -743,7 +743,7 @@ export class DatabasePopoversController {
       op.addEventListener('change', () => {
         group.op = op.value === 'or' ? 'or' : 'and';
       });
-      const remove = iconBtn('nb-db-filter-remove', icon.x, this.#ctx.t('Remove group'));
+      const remove = iconBtn('nb-db-filter-remove', 'x', this.#ctx.t('Remove group'));
       remove.addEventListener('click', () => {
         if (!parentGroup) return;
         parentGroup.conditions = parentGroup.conditions.filter(item => item !== group);
@@ -963,7 +963,7 @@ export class DatabasePopoversController {
         link.href = file.url;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        const remove = iconBtn('nb-db-filter-remove', icon.x, this.#ctx.t('Remove {name}', file.name));
+        const remove = iconBtn('nb-db-filter-remove', 'x', this.#ctx.t('Remove {name}', file.name));
         remove.addEventListener('click', () => {
           files.splice(index, 1);
           render();
@@ -1476,12 +1476,12 @@ export class DatabasePopoversController {
     };
     const action = (
       label: string,
-      iconMarkup: string,
+      iconName: IconName,
       handler: () => void,
       options: { applyFirst?: boolean; danger?: boolean } = {}
     ): void => {
       const button = btn(options.danger ? 'danger' : undefined, {
-        html: iconMarkup, label,
+        icon: iconName, label,
       });
       button.addEventListener('click', () => {
         if (options.applyFirst) apply();
@@ -1493,20 +1493,20 @@ export class DatabasePopoversController {
     if (isComputedColumn(column)) {
       action(
         column.type === 'formula' ? t('Edit formula') : t('Configure relation'),
-        icon.check,
+        'check',
         () => {
           void this.openComputed(columnId, anchor);
         }
       );
     }
-    action(t('Done'), icon.check, () => {}, { applyFirst: true });
+    action(t('Done'), 'check', () => {}, { applyFirst: true });
     const hidden = state?.hide ?? false;
-    action(hidden ? t('Show In View') : t('Hide In View'), icon.checkboxSquare, () => {
+    action(hidden ? t('Show In View') : t('Hide In View'), 'checkboxSquare', () => {
       this.#ctx.patchViewColumn(columnId, { hide: !hidden });
     });
     action(
       t('Filter'),
-      icon.filter,
+      'filter',
       () => {
         this.#ctx.addFilterForColumn(columnId);
         queueMicrotask(() => {
@@ -1521,35 +1521,35 @@ export class DatabasePopoversController {
     );
     action(
       t('Sort Ascending'),
-      icon.sortAsc,
+      'sortAsc',
       () => this.#ctx.updateActiveView({ sorts: [{ columnId, direction: 'asc' }], sort: null }),
       { applyFirst: true }
     );
     action(
       t('Sort Descending'),
-      icon.sortDesc,
+      'sortDesc',
       () => this.#ctx.updateActiveView({ sorts: [{ columnId, direction: 'desc' }], sort: null }),
       { applyFirst: true }
     );
     action(
       t('Insert Left Column'),
-      icon.arrowLeft,
+      'arrowLeft',
       () => this.#ctx.insertColumn(columnId, false),
       { applyFirst: true }
     );
     action(
       t('Insert Right Column'),
-      icon.arrowRight,
+      'arrowRight',
       () => this.#ctx.insertColumn(columnId, true),
       { applyFirst: true }
     );
     if (!isTitle) {
-      action(t('Move Left'), icon.arrowLeft, () => this.#ctx.moveColumn(columnId, -1));
-      action(t('Move Right'), icon.arrowRight, () => this.#ctx.moveColumn(columnId, 1));
+      action(t('Move Left'), 'arrowLeft', () => this.#ctx.moveColumn(columnId, -1));
+      action(t('Move Right'), 'arrowRight', () => this.#ctx.moveColumn(columnId, 1));
     }
-    action(t('Duplicate'), icon.duplicate, () => this.#ctx.duplicateColumn(columnId));
+    action(t('Duplicate'), 'duplicate', () => this.#ctx.duplicateColumn(columnId));
     if (data.columns.length > 1) {
-      action(t('Delete'), icon.trashSmall, () => this.#ctx.deleteColumn(columnId), {
+      action(t('Delete'), 'trashSmall', () => this.#ctx.deleteColumn(columnId), {
         danger: true,
       });
     }

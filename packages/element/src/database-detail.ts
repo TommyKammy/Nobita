@@ -15,7 +15,7 @@ import type {
   PageInfo,
 } from '@nobita/core';
 import { handleHistoryKey, placeCaret } from './dom.js';
-import { icon } from './icons.js';
+import { iconSpan } from './icons.js';
 import { readRunsFromDom, renderInlineRuns } from './inline-dom.js';
 import {
   TYPE_ICON,
@@ -158,17 +158,17 @@ export class DatabaseDetailController {
       const nextRow = rows[index + direction];
       if (nextRow) this.open(nextRow.id);
     };
-    const prev = iconBtn('nb-db-detail-navbtn', icon.arrowUp, this.#ctx.t('Previous record'), {
+    const prev = iconBtn('nb-db-detail-navbtn', 'arrowUp', this.#ctx.t('Previous record'), {
       dataset: { nav: 'prev' },
     });
     prev.addEventListener('click', () => navigate(-1));
-    const next = iconBtn('nb-db-detail-navbtn', icon.arrowDown, this.#ctx.t('Next record'), {
+    const next = iconBtn('nb-db-detail-navbtn', 'arrowDown', this.#ctx.t('Next record'), {
       dataset: { nav: 'next' },
     });
     next.addEventListener('click', () => navigate(1));
     this.#syncNav(prev, next, rowId);
     nav.append(prev, next);
-    const close = iconBtn('nb-db-detail-close', icon.x, this.#ctx.t('Close record page'));
+    const close = iconBtn('nb-db-detail-close', 'x', this.#ctx.t('Close record page'));
     close.addEventListener('click', () => this.close());
     bar.append(nav, close);
     panel.append(bar);
@@ -184,7 +184,7 @@ export class DatabaseDetailController {
     panel.append(fields);
 
     const add = btn('nb-db-detail-add', {
-      html: icon.plus, label: this.#ctx.t('Add Property'),
+      icon: 'plus', label: this.#ctx.t('Add Property'),
       disabled: readonly,
     });
     add.addEventListener('click', () => this.#ctx.openAddPropertyMenu(add));
@@ -311,8 +311,7 @@ export class DatabaseDetailController {
     const readonly = this.#ctx.getReadonly();
     const section = el('section', 'nb-db-detail-page');
     const head = el('div', 'nb-db-detail-page-head');
-    const pageIcon = document.createElement('span');
-    pageIcon.innerHTML = icon.page;
+    const pageIcon = iconSpan('page');
     head.append(pageIcon, el('span', undefined, this.#ctx.t('Page')));
     const body = el('div', 'nb-db-page-text nb-db-rich-text');
     body.contentEditable = readonly ? 'false' : 'true';
@@ -435,15 +434,14 @@ export class DatabaseDetailController {
     field.dataset.columnId = column.id;
     field.dataset.schema = detailFieldSchema(column);
     const name = el('span', 'nb-db-detail-field-name');
-    const typeIcon = el('span', 'nb-db-detail-field-icon');
-    typeIcon.innerHTML = TYPE_ICON[column.type] ?? icon.text;
+    const typeIcon = iconSpan(TYPE_ICON[column.type] ?? 'text', 'nb-db-detail-field-icon');
     name.append(typeIcon, el('span', undefined, column.name));
     field.append(name);
 
     const cell = row.cells[column.id];
     if (column.type === 'checkbox') {
       const button = btn('nb-db-check nb-db-detail-check', {
-        html: icon.check,
+        icon: 'check',
         disabled: readonly,
       });
       button.setAttribute('role', 'checkbox');

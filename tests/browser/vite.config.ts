@@ -11,6 +11,18 @@ const core = fileURLToPath(
 
 export default defineConfig({
   root,
+  plugins: [{
+    name: 'trusted-types-fixture',
+    configureServer(server) {
+      server.middlewares.use('/trusted-types.html', (_req, res, next) => {
+        res.setHeader('Content-Security-Policy',
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+          "connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; " +
+          "require-trusted-types-for 'script'; trusted-types 'none'");
+        next();
+      });
+    },
+  }],
   optimizeDeps:{include:['yjs'],entries:['*.html','peers.ts']},
   resolve: {
     conditions: ['nobita-source'],

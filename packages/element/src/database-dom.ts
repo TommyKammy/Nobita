@@ -24,7 +24,7 @@ import type {
   PageInfo,
 } from '@nobita/core';
 import { el, nativeSelection } from './dom.js';
-import { icon } from './icons.js';
+import { createIcon, type IconName } from './icons.js';
 import {
   domPointToRunsOffset,
   readRunsFromDom,
@@ -67,19 +67,19 @@ export const COLUMN_TYPES: readonly { type: DatabaseColumnType; label: string }[
   { type:'formula',label:'Formula' }, { type:'relation',label:'Relation' },
 ];
 
-export const TYPE_ICON: Record<DatabaseColumnType, string> = {
-  text: icon.text,
-  number: icon.hash,
-  progress: icon.progress,
-  select: icon.tag,
-  'multi-select': icon.tag,
-  date: icon.calendar,
-  checkbox: icon.checkboxSquare,
-  url: icon.link,
-  image: icon.image,
-  files: icon.file,
-  people: icon.user,
-  formula: icon.hash, relation: icon.link,
+export const TYPE_ICON: Record<DatabaseColumnType, IconName> = {
+  text: 'text',
+  number: 'hash',
+  progress: 'progress',
+  select: 'tag',
+  'multi-select': 'tag',
+  date: 'calendar',
+  checkbox: 'checkboxSquare',
+  url: 'link',
+  image: 'image',
+  files: 'file',
+  people: 'user',
+  formula: 'hash', relation: 'link',
 };
 
 export const FILTER_LABELS: Record<DatabaseFilterOperator, string> = {
@@ -123,7 +123,7 @@ export { el } from './dom.js';
 
 export interface ButtonOptions {
   text?: string;
-  html?: string;
+  icon?: IconName;
   label?: string;
   labelClass?: string;
   title?: string;
@@ -144,7 +144,7 @@ export function btn(
   const button = document.createElement('button');
   button.type = 'button';
   if (className) button.className = className;
-  if (options.html !== undefined) button.innerHTML = options.html;
+  if (options.icon !== undefined) button.append(createIcon(options.icon));
   else if (options.text !== undefined) button.textContent = options.text;
   if (options.label !== undefined) button.append(el('span', options.labelClass, options.label));
   if (options.title) button.title = options.title;
@@ -161,13 +161,13 @@ export function btn(
 /** Create an icon-only button with matching title and aria-label. */
 export function iconBtn(
   className: string,
-  iconMarkup: string,
+  iconName: IconName,
   label: string,
   options: { title?: string; disabled?: boolean; dataset?: Record<string, string> } = {}
 ): HTMLButtonElement {
   return btn(className, {
     ...options,
-    html: iconMarkup,
+    icon: iconName,
     title: options.title ?? label,
     ariaLabel: label,
   });
