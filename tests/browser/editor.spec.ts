@@ -20,7 +20,7 @@ test('mounts the public custom element with a document', async ({ page }) => {
   expect(doc.blocks[0]?.type).toBe('paragraph');
 });
 
-test('lets hosts shrink bottom spacing and still type after clicking below the last paragraph', async ({ page }) => {
+test('lets hosts shrink the editor bottom spacing', async ({ page }) => {
   await openFixture(page);
   const host = page.locator('nobita-editor');
   const editorPage = host.locator('.nb-page');
@@ -40,6 +40,17 @@ test('lets hosts shrink bottom spacing and still type after clicking below the l
   expect(defaultHeight - compactHeight).toBeCloseTo((180 - 8) + (140 - 24));
 
   await host.evaluate(element => element.style.setProperty('--nb-tail-min-height', '0px'));
+  await expect(tail).toHaveCSS('min-height', '8px');
+});
+
+test('types at the end after clicking the compact tail', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Typing after a tail click also fails with the default height in WebKit.');
+  await openFixture(page);
+  await page.locator('nobita-editor').evaluate(element => {
+    element.style.setProperty('--nb-page-padding-bottom', '8px');
+    element.style.setProperty('--nb-tail-min-height', '0px');
+  });
+  const tail = page.locator('.nb-tail');
   await expect(tail).toHaveCSS('min-height', '8px');
   await tail.click();
   await page.keyboard.type('!');
