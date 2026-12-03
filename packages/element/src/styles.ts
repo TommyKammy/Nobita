@@ -1251,7 +1251,7 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 
 @media (max-width: 720px) {
-  .nb-page { padding: 36px 24px 140px; }
+  .nb-page { padding: 36px 24px var(--nb-page-padding-bottom, 140px); }
   .nb-title { font-size: 31px; }
   .nb-gutter { left: -34px; }
   .nb-gutter-btn { width: 22px; height: 22px; }
