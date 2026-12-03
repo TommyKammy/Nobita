@@ -187,7 +187,7 @@ input, select, textarea { font: inherit; color: inherit; }
   width: 100%;
   max-width: var(--nb-page-width, 848px);
   margin: 0 auto;
-  padding: var(--nb-page-padding-y, 56px) var(--nb-page-padding-x, 64px) 180px;
+  padding: var(--nb-page-padding-y, 56px) var(--nb-page-padding-x, 64px) var(--nb-page-padding-bottom, 180px);
 }
 
 .nb-title-wrap { margin-bottom: 12px; }
@@ -442,7 +442,7 @@ input, select, textarea { font: inherit; color: inherit; }
   color: var(--nb-accent);
   text-decoration-color: color-mix(in oklab, var(--nb-accent) 45%, transparent);
 }
-.nb-tail { min-height: 140px; cursor: text; }
+.nb-tail { min-height: max(8px, var(--nb-tail-min-height, 140px)); cursor: text; }
 
 .nb-block[data-type="todo"][data-checked="true"] > .nb-row .nb-text {
   color: var(--nb-text-tertiary);

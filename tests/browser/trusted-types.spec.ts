@@ -32,6 +32,8 @@ test('mounts, formats input, and remounts under a policy-free Trusted Types CSP'
   const assertClean = await openStrictFixture(page);
   const paragraph = page.locator('.nb-block .nb-text').first();
   await expect(paragraph).toBeVisible();
+  await expect(page.locator('.nb-page')).toHaveCSS('padding-bottom', '8px');
+  await expect(page.locator('.nb-tail')).toHaveCSS('min-height', '24px');
   await expect(page.getByRole('button', { name: 'Add block below', includeHidden: true }).locator('svg')).toHaveCount(1);
   await expect(page.locator('.nb-gutter-btn.nb-drag svg')).toHaveCount(1);
   await paragraph.click();

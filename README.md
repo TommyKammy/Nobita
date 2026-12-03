@@ -454,7 +454,8 @@ Every visual token is a CSS custom property on the host element:
 | `--nb-hl-{red,orange,yellow,green,teal,blue,purple,grey}` | Inline highlight palette |
 | `--nb-fg-{red,orange,yellow,green,teal,blue,purple,grey}` | Inline text-color palette |
 | `--nb-shadow`, `--nb-shadow-lg` | Chrome |
-| `--nb-page-width`, `--nb-page-padding-y`, `--nb-page-padding-x` | Page geometry |
+| `--nb-page-width`, `--nb-page-padding-y`, `--nb-page-padding-x`, `--nb-page-padding-bottom` | Page geometry. Bottom padding defaults to `180px`. |
+| `--nb-tail-min-height` | Minimum height of the click area below the last block. Defaults to `140px` and is clamped to at least `8px`. |
 | `--nb-db-bleed` | Horizontal surface bleed for root data views (`8px` by default; content is inset by the same amount so tables align with body text) |
 | `--nb-min-height` | Minimum editor height |
 
@@ -463,6 +464,18 @@ nobita-editor {
   --nb-font: 'Newsreader', Georgia, serif;
   --nb-accent: #0f766e;
   --nb-page-width: 760px;
+}
+```
+
+For a compact embedded editor, set the bottom spacing and the host minimum height:
+
+```css
+.reply-editor {
+  --nb-min-height: 6em;
+  --nb-page-padding-y: 8px;
+  --nb-page-padding-x: 8px;
+  --nb-page-padding-bottom: 8px;
+  --nb-tail-min-height: 24px;
 }
 ```
 
