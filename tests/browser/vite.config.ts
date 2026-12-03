@@ -14,6 +14,11 @@ export default defineConfig({
   plugins: [{
     name: 'trusted-types-fixture',
     configureServer(server) {
+      server.middlewares.use('/strict-style-csp.html', (_req, res, next) => {
+        res.setHeader('Content-Security-Policy',
+          "default-src 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'");
+        next();
+      });
       server.middlewares.use('/trusted-types.html', (_req, res, next) => {
         res.setHeader('Content-Security-Policy',
           "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
