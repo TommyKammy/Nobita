@@ -553,12 +553,8 @@ async function selectCellRange(
         node = walker.nextNode();
       }
       if (!startNode || !endNode) throw new Error('Selection offsets out of range');
-      const range = document.createRange();
-      range.setStart(startNode, startOffset);
-      range.setEnd(endNode, endOffset);
-      const selection = root?.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
+      const selection = root?.getSelection?.() ?? document.getSelection();
+      selection?.setBaseAndExtent(startNode, startOffset, endNode, endOffset);
       document.dispatchEvent(new Event('selectionchange'));
     },
     { sel: selector, from: start, to: end }

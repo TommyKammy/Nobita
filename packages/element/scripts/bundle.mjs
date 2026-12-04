@@ -43,7 +43,7 @@ async function bundle(options) {
   const result = await minify({ [filename]: js.text }, {
     module: options.format === 'esm',
     ecma: 2022,
-    compress: { passes: 3, if_return: false, sequences: false, join_vars: false, inline: false, reduce_funcs: false, reduce_vars: false },
+    compress: { passes: 3, if_return: false, sequences: false, inline: false, reduce_funcs: false },
     sourceMap: { content: map.text, filename, url: filename + '.map' },
   });
   await mkdir(path.dirname(js.path), { recursive: true });

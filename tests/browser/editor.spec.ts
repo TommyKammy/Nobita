@@ -49,8 +49,7 @@ for (const { width, bottomPadding } of [
   });
 }
 
-test('types at the end after clicking the compact tail', async ({ page, browserName }) => {
-  test.skip(browserName === 'webkit', 'Typing after a tail click also fails with the default height in WebKit.');
+test('types at the end after clicking the compact tail', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 1000 });
   await openFixture(page);
   await page.locator('nobita-editor').evaluate(element => {
@@ -62,6 +61,56 @@ test('types at the end after clicking the compact tail', async ({ page, browserN
   await tail.click();
   await page.keyboard.type('!');
   expect((await getDoc(page)).blocks.map(block => block.text)).toEqual(['Alpha', 'Beta', 'Gamma!']);
+});
+
+test('preserves forward and backward keyboard selections inside the shadow root', async ({ page }) => {
+  await openFixture(page);
+  const readSelection = () => page.evaluate(() => window.__host.editor!.getSelection());
+  const point = (offset: number) => ({ blockId: 'b1', offset });
+  await focusBlock(page, 'b1', 2);
+  await page.keyboard.press('Shift+ArrowRight');
+  expect(await readSelection()).toEqual({ anchor: point(2), focus: point(3) });
+  await focusBlock(page, 'b1', 2);
+  await page.keyboard.press('Shift+ArrowLeft');
+  expect(await readSelection()).toEqual({ anchor: point(2), focus: point(1) });
+  await page.keyboard.type('!');
+  expect(blockById(await getDoc(page), 'b1')?.text).toBe('A!pha');
+});
+
+test('retries the legacy composed selection signature for scoped and rejected ranges', async ({ page }) => {
+  await openFixture(page);
+  const selections = await page.evaluate(() => {
+    const host = window.__host;
+    const root = host.shadowRoot!;
+    const block = root.querySelector('[data-block-id="b1"] .nb-text')!;
+    const text = document.createTreeWalker(block, NodeFilter.SHOW_TEXT).nextNode()!;
+    const internal = {
+      startContainer: text, startOffset: 1, endContainer: text, endOffset: 3,
+    };
+    return [false, true].map(rejectOptions => {
+      Object.defineProperty(root, 'getSelection', {
+        configurable: true,
+        value: () => ({
+          rangeCount: 1,
+          anchorNode: host,
+          focusNode: host,
+          direction: 'backward',
+          getComposedRanges(options: unknown) {
+            if (options === root) return [internal];
+            if (rejectOptions) throw new TypeError('Expected positional shadow roots');
+            return [{ ...internal, startContainer: host, endContainer: host }];
+          },
+        }),
+      });
+      try {
+        return host.editor!.getSelection();
+      } finally {
+        Reflect.deleteProperty(root, 'getSelection');
+      }
+    });
+  });
+  const backward = { anchor: { blockId: 'b1', offset: 3 }, focus: { blockId: 'b1', offset: 1 } };
+  expect(selections).toEqual([backward, backward]);
 });
 
 test('types text and emits nobita-change', async ({ page }) => {

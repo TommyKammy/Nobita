@@ -23,7 +23,7 @@ import type {
   InlineRun,
   PageInfo,
 } from '@nobita/core';
-import { el, nativeSelection } from './dom.js';
+import { el, nativeSelection, selectionRange } from './dom.js';
 import { createIcon, type IconName } from './icons.js';
 import {
   domPointToRunsOffset,
@@ -355,10 +355,9 @@ export function seedGroupSettings(
 export function selectionOffsets(
   element: HTMLElement
 ): { start: number; end: number } | null {
-  const selection = nativeSelection(element.getRootNode() as ShadowRoot);
-  if (!selection || selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
+  const range = selectionRange(element.getRootNode() as ShadowRoot);
   if (
+    !range ||
     !element.contains(range.startContainer) ||
     !element.contains(range.endContainer)
   ) {
@@ -381,21 +380,13 @@ export function setSelectionOffsets(
   const to = Math.max(start, end);
   const startPoint = runsOffsetToDomPoint(element, from);
   const endPoint = runsOffsetToDomPoint(element, to);
-  const range = document.createRange();
-  range.setStart(startPoint.node, startPoint.offset);
-  range.setEnd(endPoint.node, endPoint.offset);
   const selection = nativeSelection(element.getRootNode() as ShadowRoot);
-  if (!selection) return;
-  selection.removeAllRanges();
-  selection.addRange(range);
+  selection?.setBaseAndExtent(startPoint.node, startPoint.offset, endPoint.node, endPoint.offset);
 }
 
 export function caretAtBoundary(element: HTMLElement, side: 'start' | 'end'): boolean {
-  const root = element.getRootNode() as ShadowRoot;
-  const selection = nativeSelection(root);
-  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return false;
-  const range = selection.getRangeAt(0);
-  if (!element.contains(range.startContainer)) return false;
+  const range = selectionRange(element.getRootNode() as ShadowRoot);
+  if (!range?.collapsed || !element.contains(range.startContainer)) return false;
   const offset = domPointToRunsOffset(element, range.startContainer, range.startOffset);
   if (side === 'start') return offset === 0;
   return offset >= domPointToRunsOffset(element, element, element.childNodes.length);

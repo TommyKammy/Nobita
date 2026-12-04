@@ -9,7 +9,7 @@ import {
   type CompositionTarget,
   type RemoteDocUpdate,
 } from '@nobita/core';
-import { domPointToOffset, nativeSelection, offsetToDomPoint } from './dom.js';
+import { domPointToOffset, nativeSelection, offsetToDomPoint, selectionEndpoints } from './dom.js';
 
 export function connect(
   adapter: CollaborationAdapter,
@@ -57,7 +57,7 @@ export function connect(
       '.nb-table-cell,.nb-db-rich-text'
     );
     const { detail, rowId, columnId, id } = targetOf(cell);
-    const sel = nativeSelection(root);
+    const sel = selectionEndpoints(root);
     let restoreCell: (() => void) | undefined;
     if (
       cell &&
@@ -66,8 +66,7 @@ export function connect(
       (columnId
         ? remapCellOffset
         : cell.matches('.nb-db-page-text') && remapPageOffset) &&
-      sel?.anchorNode &&
-      sel.focusNode &&
+      sel &&
       cell.contains(sel.anchorNode) &&
       cell.contains(sel.focusNode)
     ) {
@@ -120,9 +119,9 @@ export function connect(
   root.addEventListener(
     'compositionstart',
     (event) => {
-      const sel = nativeSelection(root),
-        node = sel?.anchorNode;
-      if (!node || !sel?.focusNode) return;
+      const sel = selectionEndpoints(root);
+      if (!sel) return;
+      const node = sel.anchorNode;
       const text = (
         node instanceof Element ? node : node.parentElement
       )?.closest<HTMLElement>(inputSelector);

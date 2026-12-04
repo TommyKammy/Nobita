@@ -93,6 +93,8 @@ import {
   nativeSelection,
   offsetToDomPoint,
   selectionRect,
+  selectionEndpoints,
+  selectionRange,
 } from './dom.js';
 import { pointAnchor, type FloatingAnchor } from './floating.js';
 import { blockRange, orderedRange, selectionBlocks } from './selection.js';
@@ -956,13 +958,10 @@ export class NobitaEditor implements BlockHost {
     if (!textElement) return;
     const runs = readRunsFromDom(textElement);
     if (plainText(runs) === plainText(view.block.text)) return;
-    const selection = nativeSelection(this.root);
+    const range = selectionRange(this.root);
     let offset = runsLength(runs);
-    if (selection && selection.rangeCount > 0) {
-      const range = selection.getRangeAt(0);
-      if (textElement.contains(range.startContainer)) {
-        offset = domPointToOffset(textElement, range.startContainer, range.startOffset);
-      }
+    if (range && textElement.contains(range.startContainer)) {
+      offset = domPointToOffset(textElement, range.startContainer, range.startOffset);
     }
     const caret: Point = { blockId, offset };
     const next = replaceBlockText(this.store.doc, blockId, runs);
@@ -1826,7 +1825,7 @@ export class NobitaEditor implements BlockHost {
         event.preventDefault();
         this.focus();
       } else if (event.key === 'ArrowDown') {
-        const selection = nativeSelection(this.root);
+        const selection = selectionEndpoints(this.root);
         if (selection?.anchorNode && title.contains(selection.anchorNode)) {
           const text = title.textContent ?? '';
           const offset = domPointToOffset(title, selection.anchorNode, selection.anchorOffset);
@@ -2149,8 +2148,8 @@ export class NobitaEditor implements BlockHost {
   }
 
   #currentSelection(): EditorSelection | null {
-    const selection = nativeSelection(this.root);
-    if (!selection || selection.rangeCount === 0) return null;
+    const selection = selectionEndpoints(this.root);
+    if (!selection) return null;
     const anchor = this.#pointForNode(selection.anchorNode, selection.anchorOffset);
     const focus = this.#pointForNode(selection.focusNode, selection.focusOffset);
     if (!anchor || !focus) return null;
@@ -4061,18 +4060,8 @@ export class NobitaEditor implements BlockHost {
   }
 
   #caretRect(blockId: string): DOMRect {
-    const view = this.#findView(blockId);
-    const element = view?.textElement;
-    if (!element) return new DOMRect(0, 0, 0, 0);
-    const selection = nativeSelection(this.root);
-    if (selection && selection.rangeCount > 0) {
-      const range = selection.getRangeAt(0).cloneRange();
-      range.collapse(false);
-      const rects = range.getClientRects();
-      const rect = rects[rects.length - 1] ?? range.getBoundingClientRect();
-      if (rect.width + rect.height > 0) return rect;
-    }
-    return caretRect(element, 0, nativeSelection(this.root)) ?? element.getBoundingClientRect();
+    const element = this.#findView(blockId)?.textElement;
+    return element ? caretRect(element) : new DOMRect();
   }
 
   /** ---- drag & drop ---- */
