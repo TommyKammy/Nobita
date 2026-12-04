@@ -162,7 +162,54 @@ export function nativeSelection(root: ShadowRoot): Selection | null {
     const local = shadow.getSelection();
     if (local && local.rangeCount > 0) return local;
   }
-  return window.getSelection();
+  return root.ownerDocument.getSelection();
+}
+
+function composedRange(root: ShadowRoot, selection: Selection): StaticRange | undefined {
+  // Older WebKit accepts the roots as positional arguments.
+  for (const options of [{ shadowRoots: [root] }, root]) {
+    try {
+      const range = selection.getComposedRanges?.(options as GetComposedRangesOptions)[0];
+      if (range && root.contains(range.startContainer) && root.contains(range.endContainer)) return range;
+    } catch {
+      // Try the other signature.
+    }
+  }
+}
+
+export function selectionEndpoints(root: ShadowRoot): {
+  anchorNode: Node;
+  anchorOffset: number;
+  focusNode: Node;
+  focusOffset: number;
+} | null {
+  const selection = nativeSelection(root);
+  if (!selection) return null;
+  const { anchorNode, focusNode } = selection;
+  if (anchorNode && focusNode && root.contains(anchorNode) && root.contains(focusNode)) {
+    return selection as Selection & { anchorNode: Node; focusNode: Node };
+  }
+  const range = composedRange(root, selection);
+  if (!range) return null;
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  return selection.direction === 'backward'
+    ? { anchorNode: endContainer, anchorOffset: endOffset, focusNode: startContainer, focusOffset: startOffset }
+    : { anchorNode: startContainer, anchorOffset: startOffset, focusNode: endContainer, focusOffset: endOffset };
+}
+
+export function selectionRange(root: ShadowRoot): Range | null {
+  const selection = nativeSelection(root);
+  if (!selection) return null;
+  if (selection.rangeCount > 0) {
+    const range = selection.getRangeAt(0);
+    if (root.contains(range.startContainer) && root.contains(range.endContainer)) return range;
+  }
+  const composed = composedRange(root, selection);
+  if (!composed) return null;
+  const range = root.ownerDocument.createRange();
+  range.setStart(composed.startContainer, composed.startOffset);
+  range.setEnd(composed.endContainer, composed.endOffset);
+  return range;
 }
 
 /** Place a collapsed caret at the start or end of an element's contents. */
@@ -176,20 +223,17 @@ export function placeCaret(element: HTMLElement, at: 'start' | 'end'): void {
   selection.addRange(range);
 }
 
-export function caretRect(
-  root: HTMLElement,
-  offset: number,
-  selection: Selection | null
-): DOMRect | null {
-  if (selection && selection.rangeCount > 0 && root.contains(selection.anchorNode)) {
-    const range = selection.getRangeAt(0).cloneRange();
+export function caretRect(element: HTMLElement): DOMRect {
+  const selection = selectionRange(element.getRootNode() as ShadowRoot);
+  if (selection && element.contains(selection.endContainer)) {
+    const range = selection.cloneRange();
     range.collapse(false);
     const rects = range.getClientRects();
     const rect = rects[rects.length - 1] ?? range.getBoundingClientRect();
     if (rect.width + rect.height > 0) return rect;
   }
-  const point = offsetToDomPoint(root, offset);
-  const range = document.createRange();
+  const point = offsetToDomPoint(element, 0);
+  const range = element.ownerDocument.createRange();
   try {
     range.setStart(point.node, point.offset);
     range.collapse(true);
@@ -198,13 +242,12 @@ export function caretRect(
   } catch {
     // fall through
   }
-  return root.getBoundingClientRect();
+  return element.getBoundingClientRect();
 }
 
 export function selectionRect(root: ShadowRoot): DOMRect | null {
-  const selection = nativeSelection(root);
-  if (!selection || selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
+  const range = selectionRange(root);
+  if (!range) return null;
   const rect = range.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
   return rect;

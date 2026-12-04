@@ -27,8 +27,7 @@ async function openStrictFixture(page: Page) {
   };
 }
 
-test('mounts, formats input, and remounts under a policy-free Trusted Types CSP', async ({ page, browserName }) => {
-  test.skip(browserName === 'webkit', 'WebKit does not expose the shadow-tree selection used by the formatting toolbar.');
+test('mounts, formats input, and remounts under a policy-free Trusted Types CSP', async ({ page }) => {
   const assertClean = await openStrictFixture(page);
   const paragraph = page.locator('.nb-block .nb-text').first();
   await expect(paragraph).toBeVisible();
@@ -37,14 +36,11 @@ test('mounts, formats input, and remounts under a policy-free Trusted Types CSP'
   await paragraph.click();
   await page.keyboard.type('Reply');
   await expect(paragraph).toHaveText('Reply');
-  await paragraph.evaluate(element => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const selection = window.getSelection()!;
-    selection.removeAllRanges();
-    selection.addRange(range);
-    window.trustedTypesFixture.editor.selectionChanged();
+  await page.evaluate(() => {
+    const editor = window.trustedTypesFixture.editor;
+    editor.focus(editor.doc.blocks[0]?.id, 'Reply'.length);
   });
+  for (const _ of 'Reply') await page.keyboard.press('Shift+ArrowLeft');
   await expect(page.getByRole('toolbar', { name: 'Text formatting' })).toBeVisible();
   const bold = page.getByRole('button', { name: 'Bold (B)' });
   await expect(bold.locator('svg')).toBeVisible();
@@ -74,8 +70,7 @@ test('mounts, formats input, and remounts under a policy-free Trusted Types CSP'
   await assertClean();
 });
 
-test('renders slash, page, table and database controls under Trusted Types', async ({ page, browserName }) => {
-  test.skip(browserName === 'webkit', 'WebKit does not expose the shadow-tree selection used by the page and slash menus.');
+test('renders slash, page, table and database controls under Trusted Types', async ({ page }) => {
   const assertClean = await openStrictFixture(page);
   await page.locator('.nb-block .nb-text').first().click();
   await page.keyboard.type('[[Roadmap');

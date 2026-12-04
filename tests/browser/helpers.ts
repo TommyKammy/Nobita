@@ -127,7 +127,7 @@ export async function selectRange(
       const anchor = textPoint(startBlockId, start);
       const focus = textPoint(endBlockId, end);
       editor.focus(startBlockId, start);
-      const selection = root.getSelection();
+      const selection = root.getSelection?.() ?? document.getSelection();
       if (!selection) throw new Error('No shadow selection');
       selection.removeAllRanges();
       selection.setBaseAndExtent(

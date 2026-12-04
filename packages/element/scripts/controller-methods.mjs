@@ -28,4 +28,5 @@ export const controllerMethods = [
   'statesByViewId', 'groupsByViewId', 'rowsByViewId',
   'rebindParent', 'triggerLength', 'startX', 'startY', 'startIndex', 'endIndex', 'marginX', 'marginY',
   'overscan', 'searchQuery', 'readonlyActiveViewId', 'overrideVersion',
+  'labelClass', 'focusAfter', 'revealed', 'filtered', 'matched',
 ];

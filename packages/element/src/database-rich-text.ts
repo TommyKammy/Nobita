@@ -11,7 +11,7 @@ import {
   toggleMarkInRange,
 } from '@nobita/core';
 import type { InlineMark, MarkPatch, PageInfo } from '@nobita/core';
-import { nativeSelection } from './dom.js';
+import { selectionRange } from './dom.js';
 import { placeFloating } from './floating.js';
 import { formattingControls } from './formatting-controls.js';
 import {
@@ -105,12 +105,11 @@ export class DatabaseRichTextController {
       this.hideToolbar();
       return;
     }
-    const selection = nativeSelection(root);
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    const range = selectionRange(root);
+    if (!range || range.collapsed) {
       this.hideToolbar();
       return;
     }
-    const range = selection.getRangeAt(0);
     const node = range.commonAncestorContainer;
     const element =
       node.nodeType === Node.ELEMENT_NODE
@@ -332,9 +331,8 @@ export class DatabaseRichTextController {
     const markKey = TAG_TO_MARK[tag];
     if (!markKey) return;
     const root = this.#ctx.rootElement.getRootNode() as ShadowRoot;
-    const selection = nativeSelection(root);
-    if (!selection || selection.rangeCount === 0) return;
-    const range = selection.getRangeAt(0);
+    const range = selectionRange(root);
+    if (!range) return;
     const node = range.commonAncestorContainer;
     const element =
       node.nodeType === Node.ELEMENT_NODE

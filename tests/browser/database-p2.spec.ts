@@ -148,12 +148,8 @@ test('formats text cells and persists runs', async ({ page }) => {
       .createTreeWalker(text, NodeFilter.SHOW_TEXT)
       .nextNode();
     if (!node) throw new Error('Missing rich text node');
-    const range = document.createRange();
-    range.setStart(node, 0);
-    range.setEnd(node, (node.textContent ?? '').length);
-    const selection = root!.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
+    const selection = root?.getSelection?.() ?? document.getSelection();
+    selection?.setBaseAndExtent(node, 0, node, (node.textContent ?? '').length);
     document.dispatchEvent(new Event('selectionchange'));
   });
 
