@@ -2,6 +2,7 @@ import type { Doc, EditorSelection, PageInfo } from '@nobita/core';
 import { parseDoc } from '@nobita/core';
 import {
   NobitaEditor,
+  rebindScrollParent,
   type ImageUploadHandler,
   type MentionProvider,
   type NobitaOptions,
@@ -60,7 +61,10 @@ export class NobitaEditorElement extends Base {
   }
 
   connectedCallback(): void {
-    if (this.#editor) return;
+    if (this.#editor) {
+      this.connectedMoveCallback();
+      return;
+    }
     const doc = this.#pendingDoc ?? this.#lastDoc ?? this.getAttribute('doc') ?? undefined;
     this.#editor = new NobitaEditor(this, {
       ...(doc === undefined ? {} : { doc }),
@@ -118,11 +122,20 @@ export class NobitaEditorElement extends Base {
     else ready();
   }
 
+  connectedMoveCallback(): void {
+    this.#editor?.[rebindScrollParent]();
+  }
+
   disconnectedCallback(): void {
-    if (!this.#editor) return;
-    this.#lastDoc = this.#editor.getDoc();
-    this.#editor.destroy();
-    this.#editor = null;
+    const editor = this.#editor;
+    if (!editor) return;
+    // Ordinary DOM moves disconnect and reconnect in the same turn.
+    queueMicrotask(() => {
+      if (this.isConnected || this.#editor !== editor) return;
+      this.#lastDoc = editor.getDoc();
+      editor.destroy();
+      this.#editor = null;
+    });
   }
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
