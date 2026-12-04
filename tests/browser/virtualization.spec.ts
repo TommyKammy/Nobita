@@ -145,6 +145,41 @@ test('finds a scroll parent across the shadow boundary and reveals nested blocks
   expect(await page.locator(mounted).count()).toBeLessThan(150);
 });
 
+for (const method of ['appendChild', 'moveBefore'] as const) {
+  test(`tracks the new scroll container after ${method} moves a virtualized editor`, async ({ page }) => {
+    await openFixture(page);
+    test.skip(method === 'moveBefore' && !await page.evaluate(() => 'moveBefore' in Element.prototype),
+      'This browser does not support moveBefore');
+    await page.evaluate(() => {
+      const host = window.__host;
+      const original = document.createElement('section');
+      const destination = document.createElement('section');
+      destination.id = 'destination';
+      for (const section of [original, destination]) {
+        section.style.height = '360px';
+        section.style.overflowY = 'auto';
+      }
+      host.before(original, destination);
+      original.appendChild(host);
+      window.__benchSetSize(1000);
+    });
+    await page.evaluate(async move => {
+      await new Promise(requestAnimationFrame);
+      const host = window.__host;
+      const destination = document.querySelector('#destination')!;
+      if (move === 'moveBefore') destination.moveBefore(host, null);
+      else destination.appendChild(host);
+      // Let any resize triggered by the move settle before testing scroll events.
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    }, method);
+    const container = page.locator('#destination');
+    await container.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(page.locator('[data-block-id="bench-999"]')).toBeInViewport();
+    expect(await page.locator(mounted).count()).toBeLessThan(150);
+  });
+}
+
 test('updates nested pins after an equal-length swap of distant subtrees', async ({ page }) => {
   await setup(page, 1000);
   const parents = await page.evaluate(() => {

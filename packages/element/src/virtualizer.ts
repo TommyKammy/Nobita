@@ -94,8 +94,7 @@ export class Virtualizer {
     this.#observer = new ResizeObserver((entries) => {
       if (this.#awaitingAttachment && body.isConnected) {
         this.#awaitingAttachment = false;
-        this.#bindParent();
-        this.#schedule();
+        this.rebindParent();
       }
       for (const entry of entries) {
         if (entry.target === this.#parent) {
@@ -115,15 +114,16 @@ export class Virtualizer {
         }
       }
     });
-    this.#bindParent();
+    this.rebindParent();
     this.body.style.overflowAnchor = 'none';
   }
-  #bindParent() {
+  rebindParent() {
     this.#parent.removeEventListener('scroll', this.#schedule);
     if (this.#parent instanceof HTMLElement) this.#observer.unobserve(this.#parent);
     this.#parent = scrollParent(this.body);
     this.#parent.addEventListener('scroll', this.#schedule, { passive: true });
     if (this.#parent instanceof HTMLElement) this.#observer.observe(this.#parent);
+    this.#schedule();
   }
   anchor(views: Iterable<{ element: HTMLElement }>) {
     const top =

@@ -270,6 +270,8 @@ function installStyles(root: ShadowRoot): (() => void) | undefined {
   };
 }
 
+export const rebindScrollParent = Symbol();
+
 export class NobitaEditor implements BlockHost {
   readonly t: Translate;
   readonly root: ShadowRoot;
@@ -830,6 +832,10 @@ export class NobitaEditor implements BlockHost {
   insertMarkdown(markdown: string): void {
     const result = markdownToBlocks(markdown);
     this.#insertBlocks(result.blocks);
+  }
+
+  [rebindScrollParent](): void {
+    this.#virtual?.rebindParent();
   }
 
   destroy(): void {

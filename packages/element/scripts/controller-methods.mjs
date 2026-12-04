@@ -26,4 +26,6 @@ export const controllerMethods = [
   'sourceType', 'targetType', 'fallbackLabel', 'groupKey',
   'startColumn', 'endColumn', 'startRow', 'endRow', 'focusRowId', 'focusColumnId',
   'statesByViewId', 'groupsByViewId', 'rowsByViewId',
+  'rebindParent', 'triggerLength', 'startX', 'startY', 'startIndex', 'endIndex', 'marginX', 'marginY',
+  'overscan', 'searchQuery', 'readonlyActiveViewId', 'overrideVersion',
 ];
