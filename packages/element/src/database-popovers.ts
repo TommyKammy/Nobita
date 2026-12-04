@@ -15,8 +15,6 @@ import {
   databaseStatValue,
   databaseViewColumnStates,
   groupedDatabaseRows,
-  safeHref,
-  safeImageSrc,
 } from '@nobita/core';
 import type {
   DatabaseCell,
@@ -50,6 +48,7 @@ import {
 import type { DatabaseHost, DatabaseImageUploader } from './database-view.js';
 
 export interface DatabasePopoversContext {
+  mediaUrl: import('./bridge.js').BlockHost['mediaUrl'];
   readonly t: Translate;
   rootElement: HTMLElement;
   host: Pick<DatabaseHost, 'databaseId' | 'pageId' | 'resolveDatabase' | 'databaseTargets'>;
@@ -960,7 +959,8 @@ export class DatabasePopoversController {
       files.forEach((file, index) => {
         const fileRow = el('div', 'nb-db-filter-row');
         const link = el('a', undefined, file.name);
-        link.href = file.url;
+        const url = this.#ctx.mediaUrl(file.url, 'file');
+        if (url) link.href = url;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         const remove = iconBtn('nb-db-filter-remove', 'x', this.#ctx.t('Remove {name}', file.name));
@@ -975,7 +975,7 @@ export class DatabasePopoversController {
     const add = btn(undefined, { text: this.#ctx.t('Add file') });
     add.addEventListener('click', () => {
       const name = nameInput.value.trim();
-      const url = safeHref(urlInput.value);
+      const url = this.#ctx.mediaUrl(urlInput.value, 'file', true);
       if (!name || !url) {
         error.textContent = this.#ctx.t('Name and a valid URL are required.');
         error.hidden = false;
@@ -1013,7 +1013,7 @@ export class DatabasePopoversController {
     const ctx = this.#cellContext(columnId, rowId);
     if (!ctx) return;
     const { column, row } = ctx;
-    const current = safeImageSrc(row.cells[columnId]?.text);
+    const current = this.#ctx.mediaUrl(row.cells[columnId]?.text, 'image');
     const content = el('div');
     content.append(popTitle(column.name));
     if (current) {
@@ -1042,7 +1042,7 @@ export class DatabasePopoversController {
         this.closePopover();
         return;
       }
-      const safe = safeImageSrc(trimmed);
+      const safe = this.#ctx.mediaUrl(urlInput.value, 'image', true);
       if (!safe) {
         error.textContent = this.#ctx.t('Enter a valid image URL.');
         error.hidden = false;
@@ -1089,7 +1089,7 @@ export class DatabasePopoversController {
             return;
           }
           const rawSrc = typeof res === 'string' ? res : res?.src;
-          const safe = safeImageSrc(rawSrc);
+          const safe = this.#ctx.mediaUrl(rawSrc, 'image', true);
           if (safe) {
             this.#ctx.commitCell(rowId, columnId, { text: safe }, mergeKey);
             this.closePopover();

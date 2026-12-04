@@ -1,6 +1,6 @@
 import { btn } from './database-dom.js';
 import type { Block, CustomBlockType } from '@nobita/core';
-import { createDatabaseData, createTableData, isCustomBlockType, safeImageSrc } from '@nobita/core';
+import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/core';
 import type { BlockHost } from './bridge.js';
 import { DatabaseView, type DatabaseHost } from './database-view.js';
 import { SimpleTableView } from './table-view.js';
@@ -283,6 +283,7 @@ export class BlockView {
           resolveDatabase: (id,page) => host.resolveDatabase(id,page),
           databaseTargets: query => host.databaseTargets(query),
           observeDatabases: fn => host.observeDatabases(fn),
+          mediaUrl: (url, kind, notify) => host.mediaUrl(url, kind, notify),
           commit: (data, options) => host.updateDatabase(blockId, data, options),
           undo: () => host.undoDatabase(),
           redo: () => host.redoDatabase(),
@@ -461,12 +462,17 @@ export class BlockView {
     }
   }
 
+  refreshMedia(): void {
+    if (this.block.type === 'image') this.#buildImage(this.block);
+    this.#database?.render();
+  }
+
   #buildImage(block: Block): void {
     if (!this.#image) return;
     this.#image.replaceChildren();
     this.#caption = null;
-    const src = block.props.src ?? '';
-    if (!src) {
+    const src = this.#host.mediaUrl(block.props.src, 'image');
+    if (src === null) {
       const wrap = el('div', 'nb-image-placeholder');
       wrap.contentEditable = 'false';
       const row = el('div', 'nb-image-placeholder-row');
@@ -502,7 +508,7 @@ export class BlockView {
     }
 
     const img = el('img', 'nb-image');
-    img.src = safeImageSrc(src) ?? '';
+    img.src = src;
     img.alt = block.props.alt ?? '';
     img.loading = 'lazy';
     img.draggable = false;

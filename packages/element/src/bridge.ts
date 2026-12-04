@@ -1,6 +1,7 @@
 import type { Translate } from './dictionary.js';
 import type { CalloutTone, DatabaseData, DatabaseResolver, DatabaseTarget, PageInfo, TableData } from '@nobita/core';
 import type { BlockView } from './block-view.js';
+import type { MediaUrlKind } from './media-policy.js';
 
 /** Surface the block view needs from the editor. Implemented by NobitaEditor. */
 export interface BlockHost {
@@ -15,6 +16,7 @@ export interface BlockHost {
   focusBlock(blockId: string, offset?: number): void;
   setFocusedBlock(blockId: string): void;
   toggleTodo(blockId: string): void;
+  mediaUrl(raw: string | undefined, kind: MediaUrlKind, notify?: boolean): string | null;
   setImage(blockId: string, patch: { src?: string; alt?: string; caption?: string }): void;
   updateTable(blockId: string, data: TableData, options?: { mergeKey?: string }): void;
   setCodeLanguage(blockId: string, language: string): void;

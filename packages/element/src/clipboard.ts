@@ -468,16 +468,23 @@ function convertElement(element: Element, out: Block[]): void {
   }
 }
 
-export function htmlToBlocks(html: string): Block[] {
+export function htmlToBlocks(html: string, inert = false): Block[] {
   if (!html.trim()) return [];
-  const document = new DOMParser().parseFromString(html, 'text/html');
   const out: Block[] = [];
-  const body = document.body;
+  let body: HTMLElement | DocumentFragment;
+  if (inert) {
+    // Template contents do not load resources while decoding clipboard HTML.
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    body = template.content;
+  } else {
+    body = new DOMParser().parseFromString(html, 'text/html').body;
+  }
 
   let inlineBuffer: Node[] = [];
   const flushInline = (): void => {
     if (inlineBuffer.length === 0) return;
-    const fragment = document.createDocumentFragment();
+    const fragment = body.ownerDocument.createDocumentFragment();
     for (const node of inlineBuffer) fragment.append(node.cloneNode(true));
     const runs = inlineRuns(fragment);
     if (runs.length > 0) out.push(createBlock('paragraph', { text: runs }));
@@ -485,13 +492,19 @@ export function htmlToBlocks(html: string): Block[] {
   };
 
   for (const child of Array.from(body.childNodes)) {
-    if (isElement(child) && BLOCK_TAGS.has(tag(child))) {
+    if (isElement(child) && (BLOCK_TAGS.has(tag(child)) || (inert && tag(child) === 'IMG'))) {
       flushInline();
       convertElement(child, out);
     } else if (child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() === '') {
       continue;
     } else {
       inlineBuffer.push(child);
+    }
+    if (inert && isElement(child)) {
+      for (const image of child.querySelectorAll('img')) {
+        flushInline();
+        convertElement(image, out);
+      }
     }
   }
   flushInline();
@@ -524,7 +537,7 @@ export interface ClipboardPayload {
   markdown?: string;
 }
 
-export function readClipboardPayload(event: ClipboardEvent): ClipboardPayload | null {
+export function readClipboardPayload(event: ClipboardEvent, mediaPolicy = false): ClipboardPayload | null {
   const data = event.clipboardData;
   if (!data) return null;
 
@@ -541,14 +554,14 @@ export function readClipboardPayload(event: ClipboardEvent): ClipboardPayload | 
 
   const html = data.getData('text/html');
   if (html) {
-    const blocks = htmlToBlocks(html);
+    const blocks = htmlToBlocks(html, mediaPolicy);
     if (blocks.length > 0) return { blocks, inline: false };
   }
 
   const text = data.getData('text/plain');
   if (text) {
     const normalized = text.replace(/\r\n?/gu, '\n');
-    if (!normalized.includes('\n') && normalized.length < 2000) {
+    if (!normalized.includes('\n') && normalized.length < 2000 && !(mediaPolicy && /^!\[/u.test(normalized))) {
       return { blocks: [createBlock('paragraph', { text: normalized })], inline: true };
     }
     return {

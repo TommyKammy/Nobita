@@ -576,10 +576,9 @@ export function applyProgressState(
 export function applyImageLabel(
   t: Translate,
   button: HTMLButtonElement,
-  rawSrc: string | undefined,
+  src: string | null,
   columnName?: string
 ): void {
-  const src = safeImageSrc(rawSrc);
   button.replaceChildren();
   button.classList.toggle('is-empty', !src);
   if (columnName) {

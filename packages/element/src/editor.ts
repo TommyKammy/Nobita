@@ -2,6 +2,7 @@ import { createTranslator, type NobitaDictionary, type Translate } from './dicti
 import type { CollaborationAdapter } from '@nobita/core';
 import { styles } from './styles.js';
 import { Virtualizer } from './virtualizer.js';
+import { mediaUrl, sanitizeBlocksMedia, sanitizeDatabaseMedia, type MediaUrlBlockedHandler, type MediaUrlKind, type MediaUrlSanitizer } from './media-policy.js';
 import {
   EditorStore,
   DatabaseEvalContext,
@@ -165,6 +166,10 @@ export interface NobitaOptions {
   pageProvider?: PageProvider;
   /** Optional host-provided image uploader used by paste and drop. */
   uploadImage?: ImageUploadHandler;
+  /** Narrow or normalize the media URLs allowed by Nobita. */
+  sanitizeMediaUrl?: MediaUrlSanitizer;
+  /** Report a rejected media URL during a user edit. */
+  onBlockedMediaUrl?: MediaUrlBlockedHandler;
   /** Navigate to a page reference. The host owns loading and routing. */
   onOpenPage?: (pageId: string) => void;
   /** Optional cached metadata used to refresh page reference titles/icons. */
@@ -521,6 +526,26 @@ export class NobitaEditor implements BlockHost {
   setUploadImage(handler: ImageUploadHandler | undefined): void {
     this.#options.uploadImage = handler;
   }
+
+  setMediaUrlSanitizer(sanitize: MediaUrlSanitizer | undefined): void {
+    if (sanitize === this.#options.sanitizeMediaUrl) return;
+    if (sanitize) this.#options.sanitizeMediaUrl = sanitize;
+    else delete this.#options.sanitizeMediaUrl;
+    for (const view of this.#viewIndex.values()) view.refreshMedia();
+  }
+
+  setMediaUrlBlockedHandler(handler: MediaUrlBlockedHandler | undefined): void {
+    if (handler) this.#options.onBlockedMediaUrl = handler;
+    else delete this.#options.onBlockedMediaUrl;
+  }
+
+  mediaUrl(raw: string | undefined, kind: MediaUrlKind, notify = false): string | null {
+    const sanitize = this.#options.sanitizeMediaUrl;
+    return mediaUrl(raw, kind, sanitize, notify ? this.#options.onBlockedMediaUrl : undefined)
+      ?? (!sanitize && !notify && raw ? '' : null);
+  }
+
+  #checkMedia = (raw: string, kind: MediaUrlKind): string | null => this.mediaUrl(raw, kind, true);
 
   getSelection(): EditorSelection | null {
     return this.#currentSelection();
@@ -1144,7 +1169,7 @@ export class NobitaEditor implements BlockHost {
       return;
     }
     event.preventDefault();
-    const payload = readClipboardPayload(event);
+    const payload = readClipboardPayload(event, !!this.#options.sanitizeMediaUrl);
     if (!payload) return;
     if (payload.inline && payload.blocks.length === 1 && payload.blocks[0]?.type === 'paragraph') {
       const text = plainText(payload.blocks[0].text);
@@ -1224,11 +1249,12 @@ export class NobitaEditor implements BlockHost {
     if (this.#readonly) return;
     const before = this.#localDatabases().get(blockId);
     if (!before) return;
+    data = storedDatabase(data);
     const next = updateDatabaseRelations(
       this.doc,
       blockId,
       before,
-      storedDatabase(data)
+      this.#options.sanitizeMediaUrl ? sanitizeDatabaseMedia(data, this.#checkMedia, before) : data
     );
     this.store.update(() => next, {
       ...(options.mergeKey ? { mergeKey: options.mergeKey } : {}),
@@ -1286,6 +1312,11 @@ export class NobitaEditor implements BlockHost {
 
   setImage(blockId: string, patch: { src?: string; alt?: string; caption?: string }): void {
     if (this.#readonly) return;
+    if (patch.src && this.#options.sanitizeMediaUrl) {
+      const src = this.#checkMedia(patch.src, 'image');
+      if (!src) return;
+      patch = { ...patch, src };
+    }
     const next = setImageProps(this.store.doc, blockId, patch);
     this.#commit(next, this.store.selection);
     if (patch.src) {
@@ -1306,7 +1337,8 @@ export class NobitaEditor implements BlockHost {
       const result = await upload(file);
       if (this.#destroyed || this.#readonly || epoch !== this.#docEpoch) return;
       if (!findBlock(this.store.doc.blocks, blockId)) return;
-      const src = typeof result === 'string' ? result : result.src;
+      const raw = typeof result === 'string' ? result : result.src;
+      const src = this.#options.sanitizeMediaUrl ? this.#checkMedia(raw ?? '', 'image') : raw;
       if (!src) return;
       const alt = typeof result === 'string' ? undefined : result.alt;
       const caption = typeof result === 'string' ? undefined : result.caption;
@@ -2993,9 +3025,11 @@ export class NobitaEditor implements BlockHost {
       }
       return;
     }
-    const payload = readClipboardPayload(event);
-    if (!payload || payload.blocks.length === 0) return;
-    const copies = payload.blocks.map(duplicateBlockTree);
+    const payload = readClipboardPayload(event, !!this.#options.sanitizeMediaUrl);
+    if (!payload) return;
+    const blocks = this.#sanitizeMediaBlocks(payload.blocks);
+    if (blocks.length === 0) return;
+    const copies = blocks.map(duplicateBlockTree);
     const inserted = insertBlocksAfter(this.store.doc, lastSelected.id, copies);
     const { doc: nextDoc } = removeBlocks(inserted, new Set(selected.map(b => b.id)));
     this.clearBlockSelection();
@@ -3024,7 +3058,12 @@ export class NobitaEditor implements BlockHost {
     return index < 0 ? null : blocks[index + direction] ?? null;
   }
 
+  #sanitizeMediaBlocks(blocks: Block[]): Block[] {
+    return this.#options.sanitizeMediaUrl ? sanitizeBlocksMedia(blocks, this.#checkMedia) : blocks;
+  }
+
   #insertBlocks(blocks: Block[]): void {
+    blocks = this.#sanitizeMediaBlocks(blocks);
     if (blocks.length === 0 || this.#readonly) return;
     const selection = this.#currentSelection();
     let doc = this.store.doc;
