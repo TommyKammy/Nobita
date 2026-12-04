@@ -1,6 +1,6 @@
 import { btn } from './database-dom.js';
 import type { Block, CustomBlockType } from '@nobita/core';
-import { createDatabaseData, createTableData, isCustomBlockType, safeImageSrc } from '@nobita/core';
+import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/core';
 import type { BlockHost } from './bridge.js';
 import { DatabaseView, type DatabaseHost } from './database-view.js';
 import { SimpleTableView } from './table-view.js';
@@ -283,6 +283,7 @@ export class BlockView {
           resolveDatabase: (id,page) => host.resolveDatabase(id,page),
           databaseTargets: query => host.databaseTargets(query),
           observeDatabases: fn => host.observeDatabases(fn),
+          mediaUrl: (url, kind, notify) => host.mediaUrl(url, kind, notify),
           commit: (data, options) => host.updateDatabase(blockId, data, options),
           undo: () => host.undoDatabase(),
           redo: () => host.redoDatabase(),
@@ -461,12 +462,35 @@ export class BlockView {
     }
   }
 
-  #buildImage(block: Block): void {
+  refreshMedia(): void {
+    if (this.block.type === 'image') this.#buildImage(this.block, true);
+    this.#database?.render();
+  }
+
+  #saveCaption(caption: HTMLElement): void {
+    const value = caption.textContent ?? '';
+    if (value !== (this.block.props.caption ?? '')) {
+      this.#host.setImage(this.id, { caption: value });
+    }
+  }
+
+  #buildImage(block: Block, refresh = false): void {
     if (!this.#image) return;
+    const src = this.#host.mediaUrl(block.props.src, 'image');
+    if (refresh && this.#caption) {
+      if (src !== null) {
+        const img = this.#image.firstElementChild as HTMLImageElement;
+        if (img.getAttribute('src') !== src) {
+          img.alt = block.props.alt ?? '';
+          img.src = src;
+        }
+        return;
+      }
+      this.#saveCaption(this.#caption);
+    }
     this.#image.replaceChildren();
     this.#caption = null;
-    const src = block.props.src ?? '';
-    if (!src) {
+    if (src === null) {
       const wrap = el('div', 'nb-image-placeholder');
       wrap.contentEditable = 'false';
       const row = el('div', 'nb-image-placeholder-row');
@@ -502,7 +526,7 @@ export class BlockView {
     }
 
     const img = el('img', 'nb-image');
-    img.src = safeImageSrc(src) ?? '';
+    img.src = src;
     img.alt = block.props.alt ?? '';
     img.loading = 'lazy';
     img.draggable = false;
@@ -511,8 +535,7 @@ export class BlockView {
       'error',
       () => {
         img.alt = this.#host.t('Image failed to load');
-      },
-      { once: true }
+      }
     );
 
     const caption = el('div', 'nb-caption');
@@ -520,12 +543,7 @@ export class BlockView {
     caption.dataset.placeholder = this.#host.t('Write a caption…');
     caption.spellcheck = true;
     caption.textContent = block.props.caption ?? '';
-    caption.addEventListener('blur', () => {
-      const value = caption.textContent ?? '';
-      if (value !== (this.block.props.caption ?? '')) {
-        this.#host.setImage(this.id, { caption: value });
-      }
-    });
+    caption.addEventListener('blur', () => this.#saveCaption(caption));
     caption.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();

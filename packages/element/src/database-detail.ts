@@ -42,6 +42,7 @@ import {
 import type { DatabaseRichTextController } from './database-rich-text.js';
 
 export interface DatabaseDetailContext {
+  mediaUrl: import('./bridge.js').BlockHost['mediaUrl'];
   readonly t: Translate;
   databaseId: string;
   rootElement: HTMLElement;
@@ -388,7 +389,7 @@ export class DatabaseDetailController {
     if (column.type === 'files') applyFilesLabel(this.#ctx.t, button, cell?.files ?? [], column.name);
     else if (column.type === 'people') applyPeopleLabel(this.#ctx.t, button, cell?.people ?? [], column.name);
     else if (isComputedColumn(column)) button.textContent = databaseCellDisplay(cell,column.type);
-    else if (column.type === 'image') applyImageLabel(this.#ctx.t, button, cell?.text, column.name);
+    else if (column.type === 'image') applyImageLabel(this.#ctx.t, button, this.#ctx.mediaUrl(cell?.text, 'image'), column.name);
   }
 
   #restoreOffsets(text: HTMLElement, maxLength: number): void {
@@ -545,7 +546,7 @@ export class DatabaseDetailController {
       const button = btn('nb-db-detail-picker nb-db-detail-image', {
         disabled: readonly,
       });
-      applyImageLabel(this.#ctx.t, button, cell?.text, column.name);
+      applyImageLabel(this.#ctx.t, button, this.#ctx.mediaUrl(cell?.text, 'image'), column.name);
       button.addEventListener(
         'click',
         () => this.#ctx.openImagePopover(column.id, row.id, button),

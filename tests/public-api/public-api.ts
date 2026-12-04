@@ -7,6 +7,9 @@ import {
   plainTextToBlocks,
   readClipboardPayload,
   type CustomBlockRenderer,
+  type MediaUrlBlockedHandler,
+  type MediaUrlKind,
+  type MediaUrlSanitizer,
   type SlashBlockCommand,
   type NobitaChangeDetail,
   type NobitaOptions,
@@ -76,6 +79,8 @@ export function publicApiFixture(host: HTMLElement): void {
     databaseProvider: query => [{ databaseId: 'tasks', pageId: 'work', title: query }],
     resolveDatabase: (databaseId, pageId) => { void databaseId; void pageId; return null; },
     onRelationSync: change => { void change.linked; void change.targetRowId; },
+    sanitizeMediaUrl: ((url, kind) => kind === ('image' satisfies MediaUrlKind) ? url : null) satisfies MediaUrlSanitizer,
+    onBlockedMediaUrl: ((url, kind) => { void url; void kind; }) satisfies MediaUrlBlockedHandler,
     onOpenPage: pageId => void pageId,
     resolvePage: (pageId: string): PageInfo | null => ({ id: pageId, title: 'Page' }),
     pageProvider: {

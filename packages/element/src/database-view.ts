@@ -48,6 +48,7 @@ import { handleHistoryKey, nativeSelection, placeCaret } from './dom.js';
 import { beginWindowDrag, pointAnchor } from './floating.js';
 import { iconSpan } from './icons.js';
 import { parseTsv, tsvCell } from './tsv.js';
+import type { BlockHost } from './bridge.js';
 import {
   type CellKind,
   type CellNodes,
@@ -94,6 +95,7 @@ export type DatabaseImageUploader = (
 ) => string | { src: string } | Promise<string | { src: string }>;
 
 export interface DatabaseHost {
+  mediaUrl: BlockHost['mediaUrl'];
   readonly t: Translate;
   databaseId: string;
   readonly pageId: string;
@@ -256,6 +258,7 @@ export class DatabaseView {
       ) => this.#commitCell(rowId, colId, cell, key),
       history: (redo: boolean) => this.#history(redo),
       richText: this.#richText,
+      mediaUrl: host.mediaUrl,
       resolvePage,
     };
     this.#board = new DatabaseBoardController({
@@ -2116,7 +2119,7 @@ export class DatabaseView {
         applyPeopleLabel(this.#host.t, button, cell?.people ?? [], column.name);
         break;
       case 'image':
-        applyImageLabel(this.#host.t, button, value, column.name);
+        applyImageLabel(this.#host.t, button, this.#host.mediaUrl(value, 'image'), column.name);
         break;
     }
   }

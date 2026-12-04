@@ -4,7 +4,6 @@ import {
   databaseCellDisplay,
   databaseSorts,
   groupedDatabaseRows,
-  safeImageSrc,
 } from '@nobita/core';
 import type {
   DatabaseCell,
@@ -30,8 +29,10 @@ import {
   isComputedColumn,
 } from './database-dom.js';
 import type { DatabaseRichTextController } from './database-rich-text.js';
+import type { BlockHost } from './bridge.js';
 
 export interface DatabaseBoardContext {
+  mediaUrl: BlockHost['mediaUrl'];
   readonly t: Translate;
   rootElement: HTMLElement;
   instanceId: string;
@@ -204,7 +205,7 @@ export class DatabaseBoardController {
     ) {
       return null;
     }
-    return safeImageSrc(row.cells[coverId]?.text);
+    return this.#ctx.mediaUrl(row.cells[coverId]?.text, 'image');
   }
 
   #renderCover(src: string): HTMLElement {
@@ -472,7 +473,7 @@ export class DatabaseBoardController {
         continue;
       }
       if (column.type === 'image') {
-        const src = safeImageSrc(row.cells[column.id]?.text);
+        const src = this.#ctx.mediaUrl(row.cells[column.id]?.text, 'image');
         if (!src) continue;
         const field = el('span', 'nb-db-card-field nb-db-card-image');
         field.title = column.name;

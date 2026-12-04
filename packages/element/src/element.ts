@@ -47,6 +47,18 @@ export class NobitaEditorElement extends Base {
     this.#editor?.setCollaboration(adapter??null);
   }
   #onRelationSync: NobitaOptions['onRelationSync'];
+  #sanitizeMediaUrl: NobitaOptions['sanitizeMediaUrl'];
+  #onBlockedMediaUrl: NobitaOptions['onBlockedMediaUrl'];
+  get sanitizeMediaUrl() { return this.#sanitizeMediaUrl; }
+  set sanitizeMediaUrl(value: NobitaOptions['sanitizeMediaUrl']) {
+    this.#sanitizeMediaUrl = value;
+    this.#editor?.setMediaUrlSanitizer(value);
+  }
+  get onBlockedMediaUrl() { return this.#onBlockedMediaUrl; }
+  set onBlockedMediaUrl(value: NobitaOptions['onBlockedMediaUrl']) {
+    this.#onBlockedMediaUrl = value;
+    this.#editor?.setMediaUrlBlockedHandler(value);
+  }
   get onRelationSync() { return this.#onRelationSync; }
   set onRelationSync(callback: NobitaOptions['onRelationSync']) {
     this.#onRelationSync = callback;
@@ -109,6 +121,8 @@ export class NobitaEditorElement extends Base {
       databaseProvider: query => this.databaseProvider?.(query) ?? [],
       resolveDatabase: (id,page) => this.resolveDatabase?.(id,page),
       onRelationSync: this.onRelationSync,
+      ...(this.#sanitizeMediaUrl && { sanitizeMediaUrl: this.#sanitizeMediaUrl }),
+      ...(this.#onBlockedMediaUrl && { onBlockedMediaUrl: this.#onBlockedMediaUrl }),
       ...(this.collaboration && {collaboration:this.collaboration}),
       resolvePage: pageId => this.#resolvePage?.(pageId) ?? null,
     });

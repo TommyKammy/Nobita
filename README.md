@@ -409,6 +409,28 @@ editor.uploadImage = async file => {
 
 Typing `@` opens the picker; mention references stay atomic while typing and deleting. `getBlockLink(blockId)` returns `#block-<id>` for links the host can copy; clicking one inside the same document focuses the block. Image paste and drop only run when `uploadImage` is set, and the adapter owns storage, authentication and URL lifetime.
 
+#### Media URL policy
+
+Set `sanitizeMediaUrl` and `onBlockedMediaUrl` as `createEditor` options or as properties on `<nobita-editor>`. Set the initial policy before mounting a document with stored attachments.
+
+```ts
+import { createEditor, type MediaUrlSanitizer } from '@nobita/element';
+
+const sanitizeMediaUrl: MediaUrlSanitizer = url => {
+  const target = new URL(url, location.href);
+  return target.origin === location.origin && target.pathname.startsWith('/api/attachments/')
+    ? target.href
+    : null;
+};
+
+createEditor(document.querySelector<HTMLElement>('#editor')!, {
+  sanitizeMediaUrl,
+  onBlockedMediaUrl: (_url, kind) => console.warn(`This ${kind} URL is not allowed.`),
+});
+```
+
+The sanitizer receives a URL that has passed Nobita's built-in scheme check and a kind of `image`, `file`, or `avatar`. Return `null` to deny the URL, or return the original or a normalized URL. The returned URL is checked again. Keep normalization idempotent because Nobita reapplies the policy before rendering stored media. The blocked callback reports edits and uploads. Rendering existing content suppresses blocked resources silently and preserves the stored document. The HTML clipboard still requires a host policy that permits HTML parsing when Trusted Types are enforced.
+
 ### Page links & workspace primitives
 
 Pages stay separate `Doc`s. The editor supports both block-level page cards (`page` blocks) and atomic inline page chips (`[[` picker / `marks.page`), without loading or embedding target page content:

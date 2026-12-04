@@ -250,7 +250,11 @@ function pushRun(runs: InlineRun[], text: string, marks: InlineMark | undefined)
   runs.push(marks ? { text, marks: { ...marks } } : { text });
 }
 
-function inlineRuns(root: Node, preserveWhitespace = false): InlineRun[] {
+function inlineRuns(
+  root: Node,
+  preserveWhitespace = false,
+  onImage?: (image: Element, before: InlineRun[]) => void,
+): InlineRun[] {
   const runs: InlineRun[] = [];
   const visit = (node: Node, marks: InlineMark | undefined): void => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -266,7 +270,10 @@ function inlineRuns(root: Node, preserveWhitespace = false): InlineRun[] {
       return;
     }
     if (name === 'INPUT' || name === 'BUTTON' || name === 'SCRIPT' || name === 'STYLE') return;
-    if (name === 'IMG') return;
+    if (name === 'IMG') {
+      if (onImage && node.getAttribute('src')) onImage(node, cleanRuns(runs.splice(0)));
+      return;
+    }
     const next = marksForElement(node, marks);
     for (const child of Array.from(node.childNodes)) visit(child, next);
   };
@@ -298,9 +305,8 @@ function childElements(element: Element): Element[] {
   return Array.from(element.children);
 }
 
-function convertList(list: Element, depth: number): Block[] {
+function convertList(list: Element, out: Block[], media: boolean): void {
   const ordered = tag(list) === 'OL';
-  const out: Block[] = [];
   for (const item of childElements(list)) {
     if (tag(item) !== 'LI') continue;
     const checkbox = item.querySelector<HTMLInputElement>(':scope > input[type="checkbox"]');
@@ -310,14 +316,18 @@ function convertList(list: Element, depth: number): Block[] {
       text,
       props: isTask ? { checked: Boolean(checkbox?.checked) } : {},
     });
-    for (const nested of childElements(item)) {
-      if (tag(nested) === 'UL' || tag(nested) === 'OL') {
-        block.children.push(...convertList(nested, depth + 1));
+    if (media && item.querySelector('img')) {
+      convertChildren(item, block.children, media);
+      block.text = block.children[0]?.type === 'paragraph' ? block.children.shift()!.text : [];
+    } else {
+      for (const nested of childElements(item)) {
+        if (tag(nested) === 'UL' || tag(nested) === 'OL') {
+          convertList(nested, block.children, media);
+        }
       }
     }
     out.push(block);
   }
-  return out;
 }
 
 function languageOf(pre: Element): string {
@@ -360,7 +370,18 @@ function tableToSimpleTable(table: HTMLTableElement): TableData | null {
   return columns.length ? { columns, rows } : null;
 }
 
-function convertElement(element: Element, out: Block[]): void {
+function appendInline(root: Node, out: Block[], media: boolean, level?: Block['props']['level']): void {
+  const append = (text: InlineRun[]) => {
+    if (!text.length) return;
+    out.push(createBlock(level ? 'heading' : 'paragraph', { text, ...(level && { props: { level } }) }));
+  };
+  append(inlineRuns(root, false, media ? (image, before) => {
+    append(before);
+    convertElement(image, out, media);
+  } : undefined));
+}
+
+function convertElement(element: Element, out: Block[], media: boolean): void {
   const name = tag(element);
   switch (name) {
     case 'H1':
@@ -370,26 +391,26 @@ function convertElement(element: Element, out: Block[]): void {
     case 'H5':
     case 'H6': {
       const level = Math.min(6, Number(name.slice(1))) as 1 | 2 | 3 | 4 | 5 | 6;
-      const runs = inlineRuns(element);
-      if (runs.length > 0) out.push(createBlock('heading', { text: runs, props: { level } }));
-      return;
-    }
-    case 'P': {
-      const runs = inlineRuns(element);
-      if (runs.length > 0) out.push(createBlock('paragraph', { text: runs }));
+      appendInline(element, out, media, level);
       return;
     }
     case 'UL':
     case 'OL':
-      out.push(...convertList(element, 0));
+      convertList(element, out, media);
       return;
     case 'BLOCKQUOTE': {
+      if (media && element.querySelector('img')) {
+        const children: Block[] = [];
+        convertChildren(element, children, media);
+        if (children.length) out.push(createBlock('quote', { children }));
+        return;
+      }
       const runs = inlineRuns(element);
       const block = createBlock('quote', { text: runs });
       for (const child of childElements(element)) {
         if (!BLOCK_TAGS.has(tag(child))) continue;
         if (tag(child) === 'P') continue;
-        convertElement(child, block.children);
+        convertElement(child, block.children, media);
       }
       if (block.text.length > 0 || block.children.length > 0) out.push(block);
       return;
@@ -404,22 +425,16 @@ function convertElement(element: Element, out: Block[]): void {
       return;
     case 'IMG': {
       const src = element.getAttribute('src');
-      if (src) {
-        out.push(
-          createBlock('image', {
-            props: {
-              src,
-              ...(element.getAttribute('alt') ? { alt: element.getAttribute('alt') ?? '' } : {}),
-            },
-          })
-        );
-      }
+      const alt = element.getAttribute('alt');
+      if (src) out.push(createBlock('image', { props: { src, ...(alt && { alt }) } }));
       return;
     }
     case 'TABLE': {
       const tableData = element instanceof HTMLTableElement ? tableToSimpleTable(element) : null;
       if (tableData) {
         out.push(createBlock('table', { props: { table: tableData } }));
+        // Table cells hold inline runs. Keep their images beside their table.
+        if (media) for (const image of element.querySelectorAll('img')) convertElement(image, out, media);
         return;
       }
       for (const row of element.querySelectorAll('tr')) {
@@ -446,56 +461,66 @@ function convertElement(element: Element, out: Block[]): void {
     case 'ADDRESS':
     case 'DL':
     case 'NAV': {
+      if (media && element.querySelector('img')) {
+        convertChildren(element, out, media);
+        return;
+      }
       const hasBlocks = childElements(element).some(child => BLOCK_TAGS.has(tag(child)));
       if (hasBlocks) {
         for (const child of Array.from(element.childNodes)) {
-          if (isElement(child) && BLOCK_TAGS.has(tag(child))) convertElement(child, out);
+          if (isElement(child) && BLOCK_TAGS.has(tag(child))) convertElement(child, out, media);
           else {
             const runs = inlineRuns(child);
             if (runs.length > 0) out.push(createBlock('paragraph', { text: runs }));
           }
         }
       } else {
-        const runs = inlineRuns(element);
-        if (runs.length > 0) out.push(createBlock('paragraph', { text: runs }));
+        appendInline(element, out, media);
       }
       return;
     }
     default: {
-      const runs = inlineRuns(element);
-      if (runs.length > 0) out.push(createBlock('paragraph', { text: runs }));
+      appendInline(element, out, media);
     }
   }
 }
 
-export function htmlToBlocks(html: string): Block[] {
+export function htmlToBlocks(html: string, inert = false): Block[] {
   if (!html.trim()) return [];
-  const document = new DOMParser().parseFromString(html, 'text/html');
   const out: Block[] = [];
-  const body = document.body;
+  let body: HTMLElement | DocumentFragment;
+  if (inert) {
+    // Template contents do not load resources while decoding clipboard HTML.
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    body = template.content;
+  } else {
+    body = new DOMParser().parseFromString(html, 'text/html').body;
+  }
 
-  let inlineBuffer: Node[] = [];
+  convertChildren(body, out, inert);
+  return out;
+}
+
+function convertChildren(root: Element | DocumentFragment, out: Block[], media: boolean): void {
+  const fragment = root.ownerDocument.createDocumentFragment();
   const flushInline = (): void => {
-    if (inlineBuffer.length === 0) return;
-    const fragment = document.createDocumentFragment();
-    for (const node of inlineBuffer) fragment.append(node.cloneNode(true));
-    const runs = inlineRuns(fragment);
-    if (runs.length > 0) out.push(createBlock('paragraph', { text: runs }));
-    inlineBuffer = [];
+    if (!fragment.firstChild) return;
+    appendInline(fragment, out, media);
+    fragment.replaceChildren();
   };
 
-  for (const child of Array.from(body.childNodes)) {
-    if (isElement(child) && BLOCK_TAGS.has(tag(child))) {
+  for (const child of Array.from(root.childNodes)) {
+    if (isElement(child) && (BLOCK_TAGS.has(tag(child)) || (media && tag(child) === 'IMG'))) {
       flushInline();
-      convertElement(child, out);
+      convertElement(child, out, media);
     } else if (child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() === '') {
       continue;
     } else {
-      inlineBuffer.push(child);
+      fragment.append(child);
     }
   }
   flushInline();
-  return out;
 }
 
 const MARKDOWN_HINT = /^(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|!\[[^\]]*\]\(|\|)/mu;
@@ -524,7 +549,7 @@ export interface ClipboardPayload {
   markdown?: string;
 }
 
-export function readClipboardPayload(event: ClipboardEvent): ClipboardPayload | null {
+export function readClipboardPayload(event: ClipboardEvent, mediaPolicy = false): ClipboardPayload | null {
   const data = event.clipboardData;
   if (!data) return null;
 
@@ -541,14 +566,14 @@ export function readClipboardPayload(event: ClipboardEvent): ClipboardPayload | 
 
   const html = data.getData('text/html');
   if (html) {
-    const blocks = htmlToBlocks(html);
+    const blocks = htmlToBlocks(html, mediaPolicy);
     if (blocks.length > 0) return { blocks, inline: false };
   }
 
   const text = data.getData('text/plain');
   if (text) {
     const normalized = text.replace(/\r\n?/gu, '\n');
-    if (!normalized.includes('\n') && normalized.length < 2000) {
+    if (!normalized.includes('\n') && normalized.length < 2000 && !(mediaPolicy && /^!\[/u.test(normalized))) {
       return { blocks: [createBlock('paragraph', { text: normalized })], inline: true };
     }
     return {

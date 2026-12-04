@@ -29,4 +29,6 @@ export const controllerMethods = [
   'rebindParent', 'triggerLength', 'startX', 'startY', 'startIndex', 'endIndex', 'marginX', 'marginY',
   'overscan', 'searchQuery', 'readonlyActiveViewId', 'overrideVersion',
   'labelClass', 'focusAfter', 'revealed', 'filtered', 'matched',
+  'refreshMedia', 'onClose', 'shapes', 'databases', 'section', 'selectable',
+  'place', 'dismiss', 'composing', 'custom', 'moved', 'targetId', 'cleanup',
 ];
