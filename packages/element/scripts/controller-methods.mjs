@@ -22,4 +22,8 @@ export const controllerMethods = [
   'focusImageCaption', 'focusImageInput', 'focusDatabase', 'focusPageLink', 'focusTable',
   'refreshPageLink', 'pastePlainText', 'composingTargets', 'textElement', 'resetToolbar', 'richTextSelector', 'getSignal', 'isComposingKey',
   'isEditingGroupTitle', 'clearDropIndicators', 'clearPendingMarks', 'setPendingMarks', 'syncToolbar',
+  'hideToolbar', 'handleSelectionChange', 'localState', 'anchorColumnId', 'anchorRowId',
+  'sourceType', 'targetType', 'fallbackLabel', 'groupKey',
+  'startColumn', 'endColumn', 'startRow', 'endRow', 'focusRowId', 'focusColumnId',
+  'statesByViewId', 'groupsByViewId', 'rowsByViewId',
 ];
