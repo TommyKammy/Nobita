@@ -34,7 +34,9 @@ export function registerTableOfContents(editor: NobitaEditor): () => void {
   function paint(nav: HTMLElement): void {
     const focused = nav.querySelector<HTMLAnchorElement>('a:focus')?.hash;
     const list = document.createElement('ul');
-    list.style.cssText = 'list-style:none;padding:0;margin:.25em 0';
+    list.style.listStyle = 'none';
+    list.style.padding = '0';
+    list.style.margin = '.25em 0';
     let restoreFocus: HTMLAnchorElement | undefined;
     for (const { id, label, level } of headings) {
       const item = document.createElement('li');

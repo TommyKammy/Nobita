@@ -246,6 +246,30 @@ function rectAnchor(rect: DOMRect): {
   };
 }
 
+const editorSheets = new WeakMap<Document, CSSStyleSheet>();
+
+function installStyles(root: ShadowRoot): (() => void) | undefined {
+  const doc = root.ownerDocument;
+  const Sheet = doc.defaultView?.CSSStyleSheet;
+  const adopted = root.adoptedStyleSheets;
+  if (!adopted || !Sheet?.prototype.replaceSync) {
+    root.append(el('style', undefined, styles));
+    return;
+  }
+  let sheet = editorSheets.get(doc);
+  if (!sheet) {
+    sheet = new Sheet();
+    sheet.replaceSync(styles);
+    editorSheets.set(doc, sheet);
+  }
+  if (adopted.includes(sheet)) return;
+  // Keep the host's styles later in the cascade.
+  root.adoptedStyleSheets = [sheet, ...adopted];
+  return () => {
+    root.adoptedStyleSheets = root.adoptedStyleSheets.filter(candidate => candidate !== sheet);
+  };
+}
+
 export class NobitaEditor implements BlockHost {
   readonly t: Translate;
   readonly root: ShadowRoot;
@@ -292,6 +316,7 @@ export class NobitaEditor implements BlockHost {
   #blockFocusId: string | null = null;
   #selectedBlockEls = new Set<HTMLElement>();
   #toolbarDismissedKey: string | null = null;
+  #removeStyles: (() => void) | undefined;
   #destroyed = false;
   #docEpoch = 0;
   #bodyEvents = new AbortController();
@@ -348,8 +373,7 @@ export class NobitaEditor implements BlockHost {
     this.root.replaceChildren();
     const theme = options.theme ?? 'light';
     this.#hostElement.dataset.theme = theme;
-    const style = document.createElement('style');
-    style.textContent = styles;
+    this.#removeStyles = installStyles(this.root);
     const rootElement = el('div', 'nb-root');
     rootElement.dataset.theme = theme;
     this.#page = el('div', 'nb-page');
@@ -375,7 +399,7 @@ export class NobitaEditor implements BlockHost {
     rootElement.append(scroll);
     this.#overlay = el('div', 'nb-overlay');
     rootElement.append(this.#overlay);
-    this.root.append(style, rootElement);
+    this.root.append(rootElement);
 
     this.#menu = new Menu(this.root, this.#overlay, this.t, this.#isComposingKey);
     this.#toolbar = new Toolbar(
@@ -830,6 +854,7 @@ export class NobitaEditor implements BlockHost {
     this.#syncedBlocks = null;
     this.#placeholderBlockId = null;
     this.store.destroy();
+    this.#removeStyles?.();
     this.root.replaceChildren();
   }
 
