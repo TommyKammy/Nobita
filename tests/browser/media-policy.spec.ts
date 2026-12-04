@@ -176,3 +176,32 @@ test('checks uploader results before inserting images and revalidates rewritten 
   await expect(page.locator('img.nb-image')).toHaveAttribute('src', allowed);
   expect(requests).toEqual([]);
 });
+
+test('preserves a pending image caption when the host changes the media policy', async ({ page }) => {
+  await setup(page);
+  await page.evaluate(src => {
+    window.__host.value = JSON.stringify({
+      blocks: [{ id: 'photo', type: 'image', props: { src, caption: 'Original' } }],
+    });
+  }, allowed);
+
+  const caption = page.locator('.nb-caption');
+  await caption.evaluate(element => {
+    element.tabIndex = -1;
+    element.focus();
+    element.textContent = 'Pending caption';
+  });
+  await expect(caption).toBeFocused();
+  await expect(caption).toHaveText('Pending caption');
+  const rewrite = '/test-attachments/rewritten.png';
+  await page.evaluate(src => { window.__host.sanitizeMediaUrl = () => src; }, rewrite);
+  await expect(caption).toBeFocused();
+  await expect(caption).toHaveText('Pending caption');
+  await expect(page.locator('img.nb-image')).toHaveAttribute('src', rewrite);
+
+  await page.evaluate(() => { window.__host.sanitizeMediaUrl = () => null; });
+  await expect(page.locator('img.nb-image')).toHaveCount(0);
+  await expect(page.locator('.nb-image-input')).toBeVisible();
+  expect(await page.evaluate(() => window.__host.doc!.blocks[0]!.props.caption)).toBe('Pending caption');
+  expect(await page.evaluate(() => window.mediaRejections)).toEqual([]);
+});

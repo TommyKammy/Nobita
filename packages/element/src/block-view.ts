@@ -463,15 +463,33 @@ export class BlockView {
   }
 
   refreshMedia(): void {
-    if (this.block.type === 'image') this.#buildImage(this.block);
+    if (this.block.type === 'image') this.#buildImage(this.block, true);
     this.#database?.render();
   }
 
-  #buildImage(block: Block): void {
+  #saveCaption(caption: HTMLElement): void {
+    const value = caption.textContent ?? '';
+    if (value !== (this.block.props.caption ?? '')) {
+      this.#host.setImage(this.id, { caption: value });
+    }
+  }
+
+  #buildImage(block: Block, refresh = false): void {
     if (!this.#image) return;
+    const src = this.#host.mediaUrl(block.props.src, 'image');
+    if (refresh && this.#caption) {
+      if (src !== null) {
+        const img = this.#image.firstElementChild as HTMLImageElement;
+        if (img.getAttribute('src') !== src) {
+          img.alt = block.props.alt ?? '';
+          img.src = src;
+        }
+        return;
+      }
+      this.#saveCaption(this.#caption);
+    }
     this.#image.replaceChildren();
     this.#caption = null;
-    const src = this.#host.mediaUrl(block.props.src, 'image');
     if (src === null) {
       const wrap = el('div', 'nb-image-placeholder');
       wrap.contentEditable = 'false';
@@ -517,8 +535,7 @@ export class BlockView {
       'error',
       () => {
         img.alt = this.#host.t('Image failed to load');
-      },
-      { once: true }
+      }
     );
 
     const caption = el('div', 'nb-caption');
@@ -526,12 +543,7 @@ export class BlockView {
     caption.dataset.placeholder = this.#host.t('Write a caption…');
     caption.spellcheck = true;
     caption.textContent = block.props.caption ?? '';
-    caption.addEventListener('blur', () => {
-      const value = caption.textContent ?? '';
-      if (value !== (this.block.props.caption ?? '')) {
-        this.#host.setImage(this.id, { caption: value });
-      }
-    });
+    caption.addEventListener('blur', () => this.#saveCaption(caption));
     caption.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();
