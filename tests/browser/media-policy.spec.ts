@@ -80,6 +80,27 @@ for (const [type, payload] of [
   });
 }
 
+test('keeps nested HTML images in order with surrounding formatted text', async ({ page }) => {
+  const requests = await setup(page);
+  await focusBlock(page, 'b1', 5);
+  await paste(page.locator('[data-block-id="b1"] .nb-text'), 'text/html',
+    `<article><p>Before</p><img src="${allowed}">
+      <p><strong>Between<img src="${allowed}?next">After</strong></p>
+      <img src="${external}"><p>End</p></article>`);
+  const inserted = await page.evaluate(() => window.__host.doc!.blocks.slice(1, -2)
+    .map(block => block.type === 'image' ? block.props.src : block.text));
+  expect(inserted).toEqual([
+    [{ text: 'Before' }],
+    allowed,
+    [{ text: 'Between', marks: { bold: true } }],
+    allowed,
+    [{ text: 'After', marks: { bold: true } }],
+    [{ text: 'End' }],
+  ]);
+  expect(await page.evaluate(() => window.mediaRejections)).toEqual([[external, 'image']]);
+  expect(requests).toEqual([]);
+});
+
 test('filters image, file and avatar URLs in typed Database rows after column mapping', async ({ page }) => {
   const requests = await setup(page);
   await page.evaluate(block => { window.__host.value = JSON.stringify({ blocks: [block] }); }, database);
