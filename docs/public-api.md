@@ -41,6 +41,8 @@ Keep dynamic imports split in the host build and deploy every emitted chunk. Bun
 
 Rendering the first table or database requests its view, including for existing documents, pasted HTML and newly inserted blocks. The block shows a loading status, then displays its latest data. A failed download leaves the block in the document with a **Retry** button. The host can read and save the document throughout. Loading a view creates no history entry or change event. Call `destroy()` when unmounting, even while requests are pending.
 
+Printing a document with unloaded, loading or failed table and database views uses a synchronous, read-only table of text values. It respects the saved database view's filters and visible columns. Images are represented by labels. Printing alone does not request the interactive views. After printing, the editor restores the viewport and any pending load or retry controls.
+
 ## `@nobita/element`
 
 Stable exports:

@@ -1,3 +1,8 @@
+import {
+  type Block, DatabaseEvalContext, databaseCellDisplay, databaseView, databaseVisibleColumns,
+  groupedDatabaseRows, tableCellText, tableSpanAt,
+} from '@nobita/core';
+import type { BlockHost } from './bridge.js';
 import type { DeferredRenderers } from './block-view.js';
 import { el } from './dom.js';
 import { EditorBase, type NobitaOptions } from './editor.js';
@@ -5,19 +10,73 @@ import { EditorBase, type NobitaOptions } from './editor.js';
 export type { NobitaDictionary } from './dictionary.js';
 export type { EditorBase as NobitaEditor, MentionItem, MentionProvider, NobitaOptions } from './editor.js';
 
+// beforeprint cannot await import(). Use the saved view and text-only cells.
+function printBlock(block: Block, host: BlockHost): HTMLElement {
+  const output = el('table');
+  output.contentEditable = 'false';
+  output.style.width = '100%';
+  output.style.tableLayout = 'fixed';
+  output.style.overflowWrap = 'anywhere';
+  output.style.whiteSpace = 'pre-wrap';
+  const { table, database } = block.props;
+  if (block.type === 'table' && table) {
+    for (const [r, row] of table.rows.entries()) {
+      const tr = output.insertRow();
+      for (const [c, column] of table.columns.entries()) {
+        const span = tableSpanAt(table, r, c);
+        if (span && (span.rowStart !== r || span.columnStart !== c)) continue;
+        const td = tr.insertCell();
+        td.textContent = tableCellText(row, column.id);
+        if (span) {
+          td.rowSpan = span.rowEnd - r + 1;
+          td.colSpan = span.columnEnd - c + 1;
+        }
+      }
+    }
+  } else if (database) {
+    const view = databaseView(database);
+    const columns = databaseVisibleColumns(database, view);
+    if (database.title) output.createCaption().textContent = database.title;
+    const header = output.createTHead().insertRow();
+    for (const column of columns) header.append(el('th', '', column.name));
+    const context = new DatabaseEvalContext((id, page) => host.resolveDatabase(id, page));
+    const body = output.createTBody();
+    for (const group of groupedDatabaseRows(database, view, context)) {
+      if (group.hidden || group.collapsed) continue;
+      for (const row of group.rows) {
+        const tr = body.insertRow();
+        for (const column of columns) {
+          const text = databaseCellDisplay(row.cells[column.id], column.type);
+          tr.insertCell().textContent = column.type === 'image' && text
+            ? host.t('{name}: image', column.name) : text;
+        }
+      }
+    }
+  }
+  return output;
+}
+
 // Only cache successful imports. The module loader coalesces concurrent requests.
 const renderers: DeferredRenderers = {
-  load(kind, host, id, ready) {
+  print(views, enabled) {
+    // Include nested and already-mounted views, even if their block didn't change.
+    for (const view of views.values()) view.deferredView?.print(enabled);
+  },
+  load(kind, host, view, printing, ready) {
     const { t } = host;
     const placeholder = el('div', 'nb-custom');
+    const status = el('div');
+    status.setAttribute('role', 'status');
+    placeholder.append(status);
     placeholder.contentEditable = 'false';
     placeholder.tabIndex = -1;
-    placeholder.setAttribute('role', 'status');
+    let started = false;
     const retry = el('button', '', t('Retry'));
     retry.type = 'button';
     const load = async () => {
+      started = true;
       if (retry.matches(':focus')) placeholder.focus();
-      placeholder.textContent = t(kind === 'table' ? 'Loading table…' : 'Loading database…');
+      status.textContent = t(kind === 'table' ? 'Loading table…' : 'Loading database…');
       try {
         if (kind === 'table') {
           renderers.table = (await import('./table-view.js')).SimpleTableView;
@@ -25,17 +84,33 @@ const renderers: DeferredRenderers = {
           renderers.database = (await import('./database-view.js')).DatabaseView;
         }
       } catch {
-        placeholder.textContent = t(kind === 'table' ? 'Could not load table.' : 'Could not load database.');
-        placeholder.append(' ', retry);
+        status.textContent = t(kind === 'table' ? 'Could not load table.' : 'Could not load database.');
+        status.append(' ', retry);
         return;
       }
+      if (printing) return;
       const focused = placeholder.matches(':focus-within');
       ready();
-      if (focused) host.focusBlock(id);
+      if (focused) host.focusBlock(view.id);
     };
     retry.addEventListener('click', load);
-    void load();
-    return placeholder;
+    if (!printing) void load();
+    return {
+      element: placeholder,
+      print(enabled) {
+        printing = enabled;
+        if (enabled) {
+          placeholder.replaceChildren(printBlock(view.block, host));
+        } else if (renderers[kind]) {
+          ready();
+        } else {
+          // Keep a pending request or failed retry intact. Only start a new
+          // download if a print-only block remains in the viewport.
+          placeholder.replaceChildren(status);
+          if (!started) void load();
+        }
+      },
+    };
   },
 };
 

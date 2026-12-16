@@ -1,6 +1,6 @@
 // Internal view and controller members. Host API and document property names stay public.
 export const controllerMethods = [
-  'renderers', 'commit', 'copyBlock', 'moveBlock', 'deleteBlock', 'deleteBlocks',
+  'isPrinting', 'deferredView', 'renderers', 'commit', 'copyBlock', 'moveBlock', 'deleteBlock', 'deleteBlocks',
   'duplicateBlocks', 'convert', 'render', 'layout',
   'renderCustomBlock', 'englishLabel', 'alignBlock', 'linkPage',
   'focusAfterHistory', 'focusFirstCell', 'focusCell', 'caretOffset', 'setSelected', 'onHide',

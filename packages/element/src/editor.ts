@@ -293,7 +293,6 @@ export class EditorBase implements BlockHost {
   #tail!: HTMLElement;
   #overlay!: HTMLElement;
   #display: BlockDisplayState;
-  #printing = false;
   #views = new Map<string, BlockView>();
   #viewIndex = new Map<string, BlockView>();
   #virtual: Virtualizer | undefined;
@@ -365,7 +364,7 @@ export class EditorBase implements BlockHost {
   };
 
   constructor(host: HTMLElement, options: NobitaOptions, renderers: BlockDisplayState['renderers']) {
-    this.#display = { renderers, custom: new Map(), databases: new Map(), revealed: new WeakSet() };
+    this.#display = { renderers, isPrinting: false, custom: new Map(), databases: new Map(), revealed: new WeakSet() };
     this.t = createTranslator(options.dictionary);
     this.#hostElement = host;
     this.#options = { ...options };
@@ -427,9 +426,10 @@ export class EditorBase implements BlockHost {
     this.#bindTitle();
     this.#bindBody();
     const print = (enabled: boolean) => {
-      this.#printing = enabled;
+      this.#display.isPrinting = enabled;
       this.#layout = [];
       this.#syncBody(this.doc.blocks, []);
+      renderers.print?.(this.#viewIndex, enabled);
     };
     window.addEventListener('beforeprint', () => print(true), { signal: this.#bodyEvents.signal });
     window.addEventListener('afterprint', () => print(false), { signal: this.#bodyEvents.signal });
@@ -2028,9 +2028,9 @@ export class EditorBase implements BlockHost {
     const option = this.#options.virtualize;
     const config = typeof option === 'object' ? option : undefined;
     let layout: number[] | undefined;
-    if (!this.#printing && option !== false && blocks.length >= (config?.threshold ?? 300)) {
+    if (!this.#display.isPrinting && option !== false && blocks.length >= (config?.threshold ?? 300)) {
       this.#virtual ??= new Virtualizer(this.#body, Math.max(0, config?.overscanPx ?? 800),
-        () => { if (!this.#printing) this.#syncBody(this.doc.blocks, []); });
+        () => { if (!this.#display.isPrinting) this.#syncBody(this.doc.blocks, []); });
       const selection = this.#currentSelection() ?? this.#lastSelection;
       const active = this.root.activeElement?.closest<HTMLElement>('.nb-block');
       layout = this.#virtual.layout(blocks, [
@@ -2040,7 +2040,7 @@ export class EditorBase implements BlockHost {
       ]);
       if (unchanged && layout.length === this.#layout.length && layout.every((n, i) => n === this.#layout[i])) return;
       this.#layout = layout;
-    } else if (!this.#printing && this.#virtual) {
+    } else if (!this.#display.isPrinting && this.#virtual) {
       this.#virtual.destroy();
       this.#virtual = undefined;
       this.#layout = [];

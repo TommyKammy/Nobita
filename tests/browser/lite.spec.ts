@@ -90,6 +90,87 @@ test('lite text, formatting and mentions download no extra modules', async ({ pa
   expect(requests).toEqual(initial);
 });
 
+test('printing mounts offscreen table and database contents synchronously without loading their UIs', async ({ page }) => {
+  const { requests, modules } = await open(page);
+  const paragraphs = Array.from({ length: 400 }, (_, i) => ({
+    id: 'p' + i, type: 'paragraph', props: {}, text: [{ text: 'Line ' + i }], children: [],
+  }));
+  const data = database.props.database;
+  const filtered = {
+    ...database, props: { database: {
+      ...data, title: 'Inventory',
+      columns: [...data.columns, { id: 'secret', name: 'Hidden', type: 'text', width: 120 }],
+      rows: [
+        { id: 'r1', cells: { name: { text: 'Example row' }, secret: { text: 'Private cell' } } },
+        { id: 'r2', cells: { name: { text: 'Excluded row' } } },
+      ],
+      views: [{ ...data.views[0], hiddenColumns: ['secret'],
+        filters: [{ columnId: 'name', operator: 'contains', value: 'Example' }] }],
+    } },
+  };
+  const expected = await setBlocks(page, ...paragraphs, table('Offscreen cell'), filtered);
+  await expect(page.locator('[data-block-id="table"], [data-block-id="database"]')).toHaveCount(0);
+  const snapshot = await page.evaluate(() => {
+    const { root } = window.liteEditor;
+    window.dispatchEvent(new Event('beforeprint'));
+    const table = root.querySelector('[data-block-id="table"]')?.textContent;
+    const database = root.querySelector('[data-block-id="database"]')?.textContent;
+    window.dispatchEvent(new Event('afterprint'));
+    return { table, database, mounted: root.querySelectorAll('.nb-block').length };
+  });
+  expect(snapshot.table).toContain('Offscreen cell');
+  expect(snapshot.database).toContain('Inventory');
+  expect(snapshot.database).toContain('Name');
+  expect(snapshot.database).toContain('Example row');
+  expect(snapshot.database).not.toMatch(/Loading|Private cell|Hidden|Excluded row/);
+  expect(snapshot.mounted).toBeLessThan(150);
+  expect(await page.evaluate(() => window.liteEditor.doc)).toEqual(expected);
+  expect(requests).not.toContain(modules['table-view']);
+  expect(requests).not.toContain(modules['database-view']);
+  await page.evaluate(() => window.liteEditor.scrollToBlock('table'));
+  await expect(page.locator('.nb-table-cell').first()).toHaveText('Offscreen cell');
+});
+
+test('printing uses current data while a renderer is loading and preserves a failed retry', async ({ page }) => {
+  const { modules } = await open(page);
+  const release = await holdModule(page, modules['table-view']);
+  await page.route('**/' + modules['database-view'], route => route.abort(), { times: 1 });
+  await setBlocks(page, table(), database);
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await setBlocks(page, table('Updated'), database);
+  const printed = await page.evaluate(() => {
+    window.dispatchEvent(new Event('beforeprint'));
+    const text = window.liteEditor.root.querySelector('.nb-body')!.textContent;
+    window.dispatchEvent(new Event('afterprint'));
+    return text;
+  });
+  expect(printed).toContain('Updated');
+  expect(printed).toContain('Example row');
+  expect(printed).not.toMatch(/Loading|Could not load|Retry/);
+  await expect(page.getByText('Loading table…')).toBeVisible();
+  await release();
+  await expect(page.locator('.nb-table-cell').first()).toHaveText('Updated');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('.nb-db')).toContainText('Example row');
+});
+
+test('a nested table that finishes loading during print stays printable until afterprint', async ({ page }) => {
+  const { modules } = await open(page);
+  const release = await holdModule(page, modules['table-view']);
+  await setBlocks(page, {
+    id: 'parent', type: 'paragraph', text: [{ text: 'Parent' }], props: {},
+    children: [table('Nested cell')],
+  });
+  await expect(page.getByRole('status')).toHaveText('Loading table…');
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await release();
+  await expect(page.locator('[data-block-id="table"] td')).toHaveText('Nested cell');
+  await expect(page.locator('.nb-table-cell')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page.locator('.nb-table-cell').first()).toHaveText('Nested cell');
+  await expect(page.getByRole('status')).toHaveCount(0);
+});
+
 test('lite loads the requested renderer, uses the latest data and restores focus', async ({ page }) => {
   const { requests, modules } = await open(page);
   const release = await holdModule(page, modules['table-view']);
