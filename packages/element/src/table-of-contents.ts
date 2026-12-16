@@ -1,5 +1,5 @@
 import { createBlock, plainText, walkBlocks, type Block } from '@nobita/core';
-import type { NobitaEditor } from './editor.js';
+import type { NobitaEditor } from './element.js';
 
 const type = 'custom:table-of-contents';
 const registrations = new WeakMap<NobitaEditor, () => void>();

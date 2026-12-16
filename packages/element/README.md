@@ -24,6 +24,12 @@ Use `getDoc()` to read the current document, `setDoc(doc)` to replace it and `de
 
 See the [public API](../../docs/public-api.md) for editor options, events and methods.
 
+## Load tables and databases on demand
+
+For comment fields, change the editor import to `import { createEditor } from '@nobita/element/lite'`. Use an ESM build with code splitting enabled and deploy the generated chunks alongside the entry. Normal text and mentions use the initial editor bundle. A table or database loads its view when rendered, including after a paste. If the request fails, the block retains its data and offers **Retry**.
+
+This entry skips custom element registration. Use the main entry for declarative markup. Importing the main entry eagerly in the same application also brings in both views.
+
 ## Insert a host-defined block
 
 On the editor mounted above, register a renderer for the saved block type and a slash command for inserting it. The command’s synchronous `create` function runs when the user selects the item and returns a fresh block each time.

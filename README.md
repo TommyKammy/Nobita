@@ -105,6 +105,12 @@ editor.insertMarkdown('## Pasted markdown\n\n- becomes\n- blocks');
 
 Documents with at least 300 top-level blocks render the visible window plus 800 px of overscan on each side. Pass `virtualize: { threshold, overscanPx }` to `createEditor` to tune the window, or `virtualize: false` to render every block. Search the document model and use `editor.scrollToBlock(id)` to reveal a result.
 
+### Lightweight embeds
+
+For a reply box, import `createEditor` from `@nobita/element/lite`. This entry mounts the same editor and loads the table and database views individually when first rendered. Use an ESM build with code splitting and serve all emitted chunks. The main entry still registers `<nobita-editor>` and renders both views synchronously.
+
+[Minimal example](packages/element/examples/lite.js) · [Loading and recovery](docs/public-api.md#lightweight-editor) · [Bundle measurements](docs/testing.md#lightweight-editor-bundles)
+
 ### React
 
 ```tsx

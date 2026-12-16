@@ -8,6 +8,7 @@ Use the package entry points declared in each package’s `exports` map. The cor
 | --- | --- | --- |
 | `@nobita/core` | `@nobita/core` | Document model, commands, serialization, Markdown/HTML |
 | `@nobita/element` | `@nobita/element` | Editor, web component, clipboard helpers, icons |
+| `@nobita/element` | `@nobita/element/lite` | Imperative editor with on-demand table and database views |
 | `@nobita/element` | `@nobita/element/styles` | Named `styles` CSS string for host integrations |
 | `@nobita/element` | `@nobita/element/locales/ja` | Named `ja` export with Japanese UI messages |
 | `@nobita/react` | `@nobita/react` | React wrapper around `<nobita-editor>` |
@@ -16,6 +17,31 @@ Use the package entry points declared in each package’s `exports` map. The cor
 | `@nobita/core` | `@nobita/core/collab-runtime` | Shared adapter implementation and backend/presence contracts |
 | `@nobita/collab-yjs` | `@nobita/collab-yjs` | Yjs adapter and awareness binding |
 | `@nobita/collab-automerge` | `@nobita/collab-automerge` | Automerge adapter |
+
+## Lightweight editor
+
+Use this entry with a plain container such as `<div id="reply"></div>`. A host that loads the editor on the first reply can await the module directly.
+
+```ts
+import type { MentionProvider } from '@nobita/element/lite';
+
+export async function startReply(people: MentionProvider) {
+  const { createEditor } = await import('@nobita/element/lite');
+  const editor = createEditor(document.querySelector<HTMLElement>('#reply')!, {
+    mentionProvider: people,
+    autofocus: true,
+  });
+  return editor;
+}
+```
+
+`createEditor(host, options)` returns synchronously with the same options, document model and editor methods as the main entry. The lite entry exports the types `NobitaEditor`, `NobitaOptions`, `NobitaDictionary`, `MentionItem` and `MentionProvider`. It leaves the custom element registry untouched. Hosts can also use the full entry on the same page. Wait for the lite import to resolve before mounting, since importing it never registers `<nobita-editor>`.
+
+Keep dynamic imports split in the host build and deploy every emitted chunk. Bundling into a single file, preloading the feature chunks, or importing the full entry eagerly can eliminate transfer savings. Common CSS, commands and document validation remain available from the start. Hosts that accept only a subset of blocks should keep their existing validation.
+
+Rendering the first table or database requests its view, including for existing documents, pasted HTML and newly inserted blocks. The block shows a loading status, then displays its latest data. A failed download leaves the block in the document with a **Retry** button. The host can read and save the document throughout. Loading a view creates no history entry or change event. Call `destroy()` when unmounting, even while requests are pending.
+
+Printing a document with unloaded, loading or failed table and database views uses a synchronous, read-only table of text values. It respects the saved database view's filters and visible columns. Images are represented by labels. Printing alone does not request the interactive views. After printing, the editor restores the viewport and any pending load or retry controls.
 
 ## `@nobita/element`
 
