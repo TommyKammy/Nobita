@@ -2,8 +2,8 @@ import { btn } from './database-dom.js';
 import type { Block, CustomBlockType } from '@nobita/core';
 import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/core';
 import type { BlockHost } from './bridge.js';
-import { DatabaseView, type DatabaseHost } from './database-view.js';
-import { SimpleTableView } from './table-view.js';
+import type { DatabaseView, DatabaseHost } from './database-view.js';
+import type { SimpleTableView } from './table-view.js';
 import { el, domPointToOffset, selectionRange } from './dom.js';
 import { createIcon } from './icons.js';
 import { renderInlineRuns } from './inline-dom.js';
@@ -46,7 +46,17 @@ export interface BlockRenderContext {
 
 export type CustomBlockRenderer = (block: Readonly<Block>, readonly: boolean) => Node | string;
 
+interface Renderers {
+  table: typeof SimpleTableView;
+  database: typeof DatabaseView;
+}
+
+export interface DeferredRenderers extends Partial<Renderers> {
+  load(kind: keyof Renderers, host: BlockHost, id: string, ready: () => void): HTMLElement;
+}
+
 export interface BlockDisplayState {
+  renderers: (Renderers & { load?: never }) | DeferredRenderers;
   custom: Map<CustomBlockType, CustomBlockRenderer>;
   databases: Map<string, DatabaseView['localState']>;
   revealed: WeakSet<Block['props']>;
@@ -72,6 +82,7 @@ export class BlockView {
   #caption: HTMLElement | null = null;
   #database: DatabaseView | null = null;
   #table: SimpleTableView | null = null;
+  #pending: HTMLElement | null = null;
   #childViews = new Map<string, BlockView>();
   #context: BlockRenderContext | null = null;
   #markerKey = '';
@@ -194,7 +205,18 @@ export class BlockView {
     this.#content.replaceChildren(widget);
   }
 
+  #defer(kind: keyof Renderers): void {
+    // Only the deferred entry can omit a constructor. A rebuild, eviction or
+    // destruction invalidates the pending view. Same-type updates use fresh data.
+    const pending = this.display.renderers.load!(kind, this.#host, this.id, () => {
+      if (this.#pending === pending) this.#buildContent(this.block);
+    });
+    this.#pending = pending;
+    this.#content.append(pending);
+  }
+
   #buildContent(block: Block): void {
+    this.#pending = null;
     this.#database?.destroy();
     this.#database = null;
     this.#table?.destroy();
@@ -246,7 +268,9 @@ export class BlockView {
     if (block.type === 'table') {
       const host = this.#host;
       const blockId = this.id;
-      const view = new SimpleTableView(
+      const View = this.display.renderers.table;
+      if (!View) return this.#defer('table');
+      const view = new View(
         {
           t: host.t,
           get readonly() {
@@ -268,7 +292,9 @@ export class BlockView {
     if (block.type === 'database') {
       const host = this.#host;
       const blockId = this.id;
-      const view = new DatabaseView(
+      const View = this.display.renderers.database;
+      if (!View) return this.#defer('database');
+      const view = new View(
         {
           t: host.t,
           get readonly() {
@@ -602,8 +628,10 @@ export class BlockView {
     }
   }
 
-  focusTable(): void {
+  focusFirstCell(): void {
+    this.#pending?.focus();
     this.#table?.focusFirstCell();
+    this.#database?.focusFirstCell();
   }
 
   focusImageInput(): void {
@@ -613,10 +641,6 @@ export class BlockView {
 
   focusImageCaption(): void {
     this.#caption?.focus();
-  }
-
-  focusDatabase(): void {
-    this.#database?.focusFirstCell();
   }
 
   setReadonly(readonly: boolean): void {
@@ -638,6 +662,7 @@ export class BlockView {
   }
 
   destroy(evicted = false): void {
+    this.#pending = null;
     if (evicted && this.#database) this.display.databases.set(this.id, this.#database.localState);
     this.#database?.destroy();
     this.#database = null;

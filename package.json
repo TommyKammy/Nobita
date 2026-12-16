@@ -20,6 +20,7 @@
     "typecheck:public-api": "tsc -p tsconfig.public-api.json",
     "test:browser": "playwright test",
     "size": "node scripts/size-report.mjs",
+    "size:lite": "node packages/element/scripts/lite-bundles.mjs",
     "bench": "node scripts/benchmark.mjs",
     "test:ci": "bash scripts/ci.sh",
     "bench:check": "node scripts/benchmark.mjs --strict"

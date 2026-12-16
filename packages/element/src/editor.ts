@@ -279,7 +279,7 @@ function installStyles(root: ShadowRoot): (() => void) | undefined {
 
 export const rebindScrollParent = Symbol();
 
-export class NobitaEditor implements BlockHost {
+export class EditorBase implements BlockHost {
   readonly t: Translate;
   readonly root: ShadowRoot;
   readonly store: EditorStore;
@@ -292,7 +292,7 @@ export class NobitaEditor implements BlockHost {
   #body!: HTMLElement;
   #tail!: HTMLElement;
   #overlay!: HTMLElement;
-  #display: BlockDisplayState = { custom: new Map(), databases: new Map(), revealed: new WeakSet() };
+  #display: BlockDisplayState;
   #printing = false;
   #views = new Map<string, BlockView>();
   #viewIndex = new Map<string, BlockView>();
@@ -364,7 +364,8 @@ export class NobitaEditor implements BlockHost {
     event.stopPropagation();
   };
 
-  constructor(host: HTMLElement, options: NobitaOptions = {}) {
+  constructor(host: HTMLElement, options: NobitaOptions, renderers: BlockDisplayState['renderers']) {
+    this.#display = { renderers, custom: new Map(), databases: new Map(), revealed: new WeakSet() };
     this.t = createTranslator(options.dictionary);
     this.#hostElement = host;
     this.#options = { ...options };
@@ -2147,13 +2148,9 @@ export class NobitaEditor implements BlockHost {
     this.clearBlockSelection();
     this.#menu.close();
     this.#slash = null;
-    if (block.type === 'database') {
-      view.focusDatabase();
-      return;
-    }
-    if (block.type === 'table') {
-      this.#focusedBlockId = blockId;
-      view.focusTable();
+    if (block.type === 'database' || block.type === 'table') {
+      if (block.type === 'table') this.#focusedBlockId = blockId;
+      view.focusFirstCell();
       return;
     }
     if (block.type === 'image') {

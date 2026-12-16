@@ -4,6 +4,7 @@
     "noEmit": true,
     "paths": {
       "@nobita/core": ["./packages/core/src/index.ts"],
+      "@nobita/element/lite": ["./packages/element/src/lite.ts"],
       "@nobita/element/locales/ja": ["./packages/element/src/locales/ja.ts"],
       "@nobita/element/table-of-contents": ["./packages/element/src/table-of-contents.ts"],
       "@nobita/element": ["./packages/element/src/index.ts"]

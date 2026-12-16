@@ -7,7 +7,6 @@
  */
 export type { NobitaDictionary } from './dictionary.js';
 export type { MediaUrlKind, MediaUrlSanitizer, MediaUrlBlockedHandler } from './media-policy.js';
-export { NobitaEditor } from './editor.js';
 export type { CustomBlockRenderer } from './block-view.js';
 export type {
   ImageUploadHandler,
@@ -21,6 +20,7 @@ export type {
 } from './editor.js';
 
 export {
+  NobitaEditor,
   NobitaEditorElement,
   createEditor,
   defineNobitaEditor,

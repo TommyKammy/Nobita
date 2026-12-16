@@ -14,6 +14,21 @@ pnpm test
 
 `pnpm test` runs the core and storage suites, then the shared collaboration suite against the Yjs and Automerge adapters. On `e9458f0`, all 293 of those tests passed (165 core, 16 storage and 112 collaboration). The separate Playwright step passed 305 browser tests against the production bundle, bringing the local total to 598. [Test results](../README.md#testing)
 
+## Lightweight editor bundles
+
+Run `pnpm build` and `pnpm size:lite` from the repository root. The [comparison script](../packages/element/scripts/lite-bundles.mjs) builds the [same host](../packages/element/examples/lite.js) against each public entry with esbuild, minified ES2022 modules and code splitting. It follows static imports from each entry and counts shared files once per scenario.
+
+Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
+
+| Entry | Initial editor | First table | First database | All chunks |
+| --- | ---: | ---: | ---: | ---: |
+| `@nobita/element` | 122,656 | 0 | 0 | 126,201 |
+| `@nobita/element/lite` | 85,010 | 10,950 | 33,025 | 130,426 |
+
+Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI requires at least a 20% initial reduction and at most 5% total growth. It also checks the placement of the table, database and database popover modules.
+
+Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, editing, recovery, undo during loading, destruction and coexistence with the full editor.
+
 ## Browser regression tests
 
 Playwright covers the public `<nobita-editor>` integration path:

@@ -1,3 +1,4 @@
+import { createEditor as createLiteEditor, type NobitaOptions as LiteOptions } from '@nobita/element/lite';
 import {
   NobitaEditorElement,
   createEditor,
@@ -49,6 +50,10 @@ import {
   type PageInfo,
   type TableData,
 } from '@nobita/core';
+
+export function liteFixture(host: HTMLElement, options: LiteOptions): ReturnType<typeof createEditor> {
+  return createLiteEditor(host, options);
+}
 
 /**
  * Type-only integration fixture. It intentionally imports only package entry

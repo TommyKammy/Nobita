@@ -1,5 +1,7 @@
 // Internal view and controller members. Host API and document property names stay public.
 export const controllerMethods = [
+  'renderers', 'commit', 'copyBlock', 'moveBlock', 'deleteBlock', 'deleteBlocks',
+  'duplicateBlocks', 'convert', 'render', 'layout',
   'renderCustomBlock', 'englishLabel', 'alignBlock', 'linkPage',
   'focusAfterHistory', 'focusFirstCell', 'focusCell', 'caretOffset', 'setSelected', 'onHide',
   'setQuery', 'setItems', 'isVisible', 'isOpen', 'copyMarkdown', 'copyBlocks', 'copyLink',
@@ -19,7 +21,7 @@ export const controllerMethods = [
   'openRenameView', 'openViewProperties', 'openFilterPopover', 'openGroupPopover', 'openSortPopover',
   'openStatPopover', 'duplicateColumn', 'duplicateRow', 'moveColumn', 'moveView', 'moveGroup',
   'addView', 'addCard', 'moveCard', 'clearSelectedRow', 'pasteIntoRichText', 'toggleInlineTag',
-  'focusImageCaption', 'focusImageInput', 'focusDatabase', 'focusPageLink', 'focusTable',
+  'focusImageCaption', 'focusImageInput', 'focusPageLink',
   'refreshPageLink', 'pastePlainText', 'composingTargets', 'textElement', 'resetToolbar', 'richTextSelector', 'getSignal', 'isComposingKey',
   'isEditingGroupTitle', 'clearDropIndicators', 'clearPendingMarks', 'setPendingMarks', 'syncToolbar',
   'hideToolbar', 'handleSelectionChange', 'localState', 'anchorColumnId', 'anchorRowId',

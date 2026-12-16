@@ -1,7 +1,5 @@
-import type { Doc, EditorSelection, PageInfo } from '@nobita/core';
-import { parseDoc } from '@nobita/core';
 import {
-  NobitaEditor,
+  EditorBase,
   rebindScrollParent,
   type ImageUploadHandler,
   type MentionProvider,
@@ -9,6 +7,15 @@ import {
   type NobitaTheme,
   type PageProvider,
 } from './editor.js';
+import { parseDoc, type Doc, type EditorSelection, type PageInfo } from '@nobita/core';
+import { DatabaseView } from './database-view.js';
+import { SimpleTableView } from './table-view.js';
+
+export class NobitaEditor extends EditorBase {
+  constructor(host: HTMLElement, options: NobitaOptions = {}) {
+    super(host, options, { table: SimpleTableView, database: DatabaseView });
+  }
+}
 
 const Base = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as typeof HTMLElement;
 
@@ -322,4 +329,4 @@ export function createEditor(container: HTMLElement, options: NobitaOptions = {}
   return new NobitaEditor(container, options);
 }
 
-export type { NobitaEditor, NobitaOptions, NobitaTheme };
+export type { NobitaOptions, NobitaTheme };
