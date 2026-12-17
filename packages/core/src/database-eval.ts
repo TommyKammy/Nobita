@@ -1,3 +1,4 @@
+import { idRecord } from './id.js';
 import { databaseCellText, databaseTitleColumn } from './database.js';
 import {
   mapFormulaReferences,
@@ -292,7 +293,7 @@ export class DatabaseEvalContext {
     const rows = data.rows.map((row) => {
       const cached = this.#rows.get(row);
       if (cached) return cached;
-      const cells = { ...row.cells };
+      const cells = idRecord(row.cells);
       const old = previous?.get(row.id);
       for (const col of derived) {
         const prior = old?.cells[col.id];
@@ -373,7 +374,7 @@ export function storedDatabase(data: DatabaseData): DatabaseData {
     rows: data.rows.map((row) => {
       const raw = projectedRows.get(row);
       if (raw?.columns === data.columns) return raw.row;
-      const cells = { ...(raw?.row ?? row).cells };
+      const cells = idRecord((raw?.row ?? row).cells);
       for (const col of columns) {
         const refs = cells[col.id]?.relations;
         if (col.type === 'relation' && refs?.length)

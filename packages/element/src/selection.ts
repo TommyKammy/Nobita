@@ -5,49 +5,27 @@ import {
   sliceRuns,
 } from '@nobita/core';
 import type { Block, EditorSelection, Point } from '@nobita/core';
-import { compareTextPositions } from './dom.js';
 
-export interface OrderedRange {
+export interface BlockRange {
   flat: Block[];
   start: Point;
   end: Point;
-}
-
-export interface BlockRange extends OrderedRange {
   startIndex: number;
   endIndex: number;
 }
 
-/** Normalize a selection into document order and flatten the tree once. */
-export function orderedRange(
-  blocks: readonly Block[],
-  selection: EditorSelection
-): OrderedRange {
-  const flat = flattenBlocks(blocks);
-  const order = flat.map(block => block.id);
-  const forward =
-    compareTextPositions(order, selection.anchor, selection.focus) <= 0;
-  return {
-    flat,
-    start: forward ? selection.anchor : selection.focus,
-    end: forward ? selection.focus : selection.anchor,
-  };
-}
-
-/** Resolve the start and end block indexes for a non-empty selection. */
+/** Resolve both endpoints once and return them in document order. */
 export function blockRange(
   blocks: readonly Block[],
-  selection: EditorSelection
+  { anchor, focus }: EditorSelection
 ): BlockRange | null {
-  const range = orderedRange(blocks, selection);
-  const startIndex = range.flat.findIndex(
-    block => block.id === range.start.blockId
-  );
-  const endIndex = range.flat.findIndex(
-    block => block.id === range.end.blockId
-  );
-  if (startIndex < 0 || endIndex < 0) return null;
-  return { ...range, startIndex, endIndex };
+  const flat = flattenBlocks(blocks);
+  const a = flat.findIndex(block => block.id === anchor.blockId);
+  const b = anchor.blockId === focus.blockId ? a : flat.findIndex(block => block.id === focus.blockId);
+  if (a < 0 || b < 0) return null;
+  return a < b || (a === b && anchor.offset <= focus.offset)
+    ? { flat, start: anchor, end: focus, startIndex: a, endIndex: b }
+    : { flat, start: focus, end: anchor, startIndex: b, endIndex: a };
 }
 
 /** Slice a selection into clipboard-ready blocks, keeping partial first/last runs. */

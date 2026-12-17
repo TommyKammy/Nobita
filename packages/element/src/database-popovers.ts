@@ -522,7 +522,7 @@ export class DatabasePopoversController {
       });
       button.addEventListener('click', () => {
         const view = this.#ctx.activeView();
-        const stats = { ...(view.stats ?? {}) };
+        const stats: NonNullable<typeof view.stats> = Object.assign(Object.create(null), view.stats);
         if (type) stats[columnId] = type;
         else delete stats[columnId];
         const columns = this.#ctx.viewColumns(view).map(item => {

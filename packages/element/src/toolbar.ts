@@ -1,6 +1,6 @@
 import type { Translate } from './dictionary.js';
 import { formattingControls } from './formatting-controls.js';
-import { btn } from './database-dom.js';
+import { btn } from './button.js';
 import { el } from './dom.js';
 import { PALETTE_COLORS, TURN_INTO_TYPES } from '@nobita/core';
 import type {
@@ -429,7 +429,7 @@ export class LinkPopover {
   readonly element: HTMLElement;
   #overlay: HTMLElement;
   #input: HTMLInputElement;
-  #onApply: ((value: string | null) => void) | null = null;
+  #onFinish: ((value?: string | null) => void) | null = null;
   #visible = false;
   #dismiss: (() => void) | null = null;
 
@@ -444,22 +444,19 @@ export class LinkPopover {
     const apply = btn('nb-link-apply');
     apply.textContent = t('Apply');
     apply.addEventListener('pointerdown', event => event.preventDefault());
-    apply.addEventListener('click', () => this.#finish(this.#input.value.trim() || null));
+    apply.addEventListener('click', () => this.finish(this.#input.value.trim() || null));
     this.#input.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        this.#finish(this.#input.value.trim() || null);
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        this.#finish(null);
+        this.finish(this.#input.value.trim() || null);
       }
     });
     this.element.append(this.#input, apply);
   }
 
-  show(rect: DOMRect, initial: string | undefined, onApply: (value: string | null) => void): void {
+  show(rect: DOMRect, initial: string | undefined, onFinish: (value?: string | null) => void): void {
     this.hide();
-    this.#onApply = onApply;
+    this.#onFinish = onFinish;
     this.#input.value = initial ?? '';
     this.#overlay.append(this.element);
     this.#visible = true;
@@ -474,7 +471,8 @@ export class LinkPopover {
     this.element.style.visibility = '';
     this.#dismiss = dismissFloating({
       element: this.element,
-      onDismiss: () => this.#finish(null),
+      escape: false, // The editor restores the selection on Escape.
+      onDismiss: () => this.hide(),
     });
     this.#input.focus();
     this.#input.select();
@@ -487,12 +485,13 @@ export class LinkPopover {
       this.#dismiss?.();
       this.#dismiss = null;
     }
-    this.#onApply = null;
+    this.#onFinish = null;
   }
 
-  #finish(value: string | null): void {
-    const apply = this.#onApply;
+  /** Undefined cancels by keyboard and restores focus. Null explicitly removes the link. */
+  finish(value?: string | null): void {
+    const finish = this.#onFinish;
     this.hide();
-    apply?.(value);
+    finish?.(value);
   }
 }

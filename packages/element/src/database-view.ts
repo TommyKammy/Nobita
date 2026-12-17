@@ -63,6 +63,7 @@ import {
   applySelectLabel,
   attachNumberInput,
   btn,
+  copyCells,
   caretAtBoundary,
   cellForGroupValue,
   cellKey,
@@ -2486,7 +2487,7 @@ export class DatabaseView {
     if (this.#data.columns.find(c=>c.id === columnId)?.type === 'formula') return;
     const rows = this.#data.rows.map(row => {
       if (row.id !== rowId) return row;
-      const cells = { ...row.cells };
+      const cells = copyCells(row);
       const empty =
         !cell.text &&
         !cell.checked &&
@@ -3176,7 +3177,7 @@ export class DatabaseView {
         for (let index = current.startRow; index <= current.endRow; index += 1) {
           const row = current.rows[index];
           if (!row || row.id === active.rowId) continue;
-          const cells = { ...row.cells };
+          const cells = copyCells(row);
           if (sourceCell) cells[column.id] = cloneCell(sourceCell);
           else delete cells[column.id];
           updated.set(row.id, { ...row, cells });
@@ -3221,7 +3222,7 @@ export class DatabaseView {
       ...this.#data,
       rows: this.#data.rows.map(row => {
         if (!selected.has(row.id)) return row;
-        const cells = { ...row.cells };
+        const cells = copyCells(row);
         for (const column of editable) {
           if (column.type === 'checkbox') cells[column.id] = { ...cells[column.id], checked: false };
           else delete cells[column.id];
@@ -3272,7 +3273,7 @@ export class DatabaseView {
       if (!target) {
         target = createDatabaseRow();
         if (group && groupColumn) {
-          const cells = { ...target.cells };
+          const cells = copyCells(target);
           const groupCell = cellForGroupValue(groupColumn, undefined, group.key);
           if (Object.keys(groupCell).length > 0) cells[groupColumn.id] = groupCell;
           target = { ...target, cells };
@@ -3280,7 +3281,7 @@ export class DatabaseView {
         added.push(target);
       }
       const current = byId.get(target.id) ?? target;
-      const cells = { ...current.cells };
+      const cells = copyCells(current);
       values.forEach((value, columnOffset) => {
         const column = columns[startColumn + columnOffset];
         if (!column) return;
@@ -3527,7 +3528,7 @@ export class DatabaseView {
         }
         const sourceRows = Array.isArray(parsed.rows) ? parsed.rows : [];
         const rows = sourceRows.map(item => {
-          const cells: Record<string, DatabaseCell> = {};
+          const cells: Record<string, DatabaseCell> = Object.create(null);
           for (const [sourceId, cell] of Object.entries(item.cells ?? {})) {
             const mapping = columnMap.get(sourceId);
             if (!mapping) continue;

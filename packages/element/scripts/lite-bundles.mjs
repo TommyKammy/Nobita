@@ -36,13 +36,13 @@ export async function buildExample(lite, { source = false, mixed = false } = {})
     sum + gzipSync(files.get(basename(path)), { level: 9 }).length, 0);
   const sizes = { initial: size(initial) };
   const modules = {};
-  for (const name of ['table-view', 'database-view', 'database-popovers']) {
+  for (const name of ['table-view', 'database-view', 'database-popovers', 'database-dom']) {
     const path = Object.keys(outputs).find(key => Object.entries(outputs[key].inputs)
       .some(([input, info]) => input.endsWith('/' + name + (source ? '.ts' : '.js')) && info.bytesInOutput));
     assert(path, 'Missing ' + name);
     assert.equal(initial.has(path), !lite, name + ' in wrong loading phase');
     modules[name] = basename(path);
-    if (name !== 'database-popovers') {
+    if (name.endsWith('-view')) {
       const used = new Set(initial);
       visit(path, used);
       sizes[name] = size(used) - sizes.initial;
@@ -57,6 +57,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const lite = (await buildExample(true)).sizes;
   console.log('Gzip bytes, each feature measured separately after initial load');
   console.table({ full, lite });
+  assert(lite.initial <= 81_000, 'Lite initial download exceeds 81 kB gzip');
   assert(lite.initial <= full.initial * 0.8, 'Expected at least 20% smaller initial download');
   assert(lite.total <= full.total * 1.05, 'Expected at most 5% growth across all chunks');
 }
