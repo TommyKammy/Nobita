@@ -18,6 +18,7 @@ import { iconSpan } from './icons.js';
 import {
   TYPE_ICON,
   btn,
+  copyCells,
   cellForGroupValue,
   el,
   formatDatabaseNumber,
@@ -686,7 +687,7 @@ export class DatabaseBoardController {
     let rows = data.rows;
     if (!sameGroup) {
       if (isComputedColumn(groupColumn)) return;
-      const cells = { ...row.cells };
+      const cells = copyCells(row);
       let next: DatabaseCell;
       if (groupColumn.type === 'multi-select') {
         const current = row.cells[groupColumn.id] ?? {};

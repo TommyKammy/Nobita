@@ -24,13 +24,19 @@ import type {
   PageInfo,
 } from '@nobita/core';
 import { el, nativeSelection, selectionRange } from './dom.js';
-import { createIcon, type IconName } from './icons.js';
+import { btn } from './button.js';
+import type { IconName } from './icons.js';
 import {
   domPointToRunsOffset,
   readRunsFromDom,
   renderInlineRuns,
   runsOffsetToDomPoint,
 } from './inline-dom.js';
+
+// Column IDs are opaque, including names inherited by ordinary objects.
+export function copyCells(row: DatabaseRow): Record<string, DatabaseCell> {
+  return Object.assign(Object.create(null), row.cells);
+}
 
 export type CellKind =
   | 'text'
@@ -121,41 +127,10 @@ export const DATABASE_ROWS_MIME = 'application/x-nobita-database-rows';
 
 export { el } from './dom.js';
 
-export interface ButtonOptions {
-  text?: string;
-  icon?: IconName;
-  label?: string;
-  labelClass?: string;
-  title?: string;
-  ariaLabel?: string;
-  disabled?: boolean;
-  dataset?: Record<string, string>;
-}
+export { btn } from './button.js';
 
 export function isComputedColumn(column: DatabaseColumn) {
   return column.type === 'formula' || column.type === 'relation';
-}
-
-/** Create a type="button" element with common attributes. */
-export function btn(
-  className?: string,
-  options: ButtonOptions = {}
-): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  if (className) button.className = className;
-  if (options.icon !== undefined) button.append(createIcon(options.icon));
-  else if (options.text !== undefined) button.textContent = options.text;
-  if (options.label !== undefined) button.append(el('span', options.labelClass, options.label));
-  if (options.title) button.title = options.title;
-  if (options.ariaLabel) button.setAttribute('aria-label', options.ariaLabel);
-  if (options.disabled !== undefined) button.disabled = options.disabled;
-  if (options.dataset) {
-    for (const [key, value] of Object.entries(options.dataset)) {
-      button.dataset[key] = value;
-    }
-  }
-  return button;
 }
 
 /** Create an icon-only button with matching title and aria-label. */

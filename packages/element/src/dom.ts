@@ -140,17 +140,6 @@ export function offsetToDomPoint(root: HTMLElement, offset: number): { node: Nod
   return { node: root, offset: root.childNodes.length };
 }
 
-export function compareTextPositions(
-  order: readonly string[],
-  a: { blockId: string; offset: number },
-  b: { blockId: string; offset: number }
-): number {
-  if (a.blockId === b.blockId) return a.offset - b.offset;
-  const indexA = order.indexOf(a.blockId);
-  const indexB = order.indexOf(b.blockId);
-  return indexA - indexB;
-}
-
 /**
  * Return the selection that actually belongs to the editor. Chromium exposes
  * shadow-tree selections through ShadowRoot#getSelection; the document-level

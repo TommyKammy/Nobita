@@ -167,7 +167,7 @@ function place(
   store.insert(path, at, JSON.stringify([id, clock, store.actor]));
   return { id, index: at };
 }
-// Existing snapshots use the block ID directly. A replacement uses a fresh
+// Legacy snapshots use the block ID directly. New grids use a fresh
 // namespace, including its cell texts, record pages and ordering metadata.
 function gridId(store: Backend, blockId: string, kind: string) {
   const generation = store.read(key(blockId, 'grids'))[kind];
@@ -194,19 +194,17 @@ function writeGrid(
   clock: number
 ) {
   if (!next) {
-    if (before) {
-      store.field(key(blockId, 'grids'), kind, undefined);
-      store.field(key(blockId, 'retiredGrids'), kind, true);
-    }
+    if (before) store.field(key(blockId, 'grids'), kind, undefined);
     return;
   }
   if (!before)
     store.field(
       key(blockId, 'grids'),
       kind,
-      store.read(key(blockId, 'retiredGrids'))[kind]
-        ? JSON.stringify([clock, store.actor])
-        : true
+      // Undo can erase every trace of an earlier grid locally while a
+      // disconnected peer still writes to its cells. Namespace the first
+      // creation too. gridId keeps reading legacy boolean generations.
+      JSON.stringify([clock, store.actor])
     );
   const id = gridId(store, blockId, kind),
     base = key(id, kind);
@@ -312,8 +310,8 @@ function writeGrid(
       ...Object.keys(cells),
       ...Object.keys(oldCells),
     ])) {
-      const c = cells[col],
-        previous = oldCells[col];
+      const c = Object.hasOwn(cells, col) ? cells[col] : undefined,
+        previous = Object.hasOwn(oldCells, col) ? oldCells[col] : undefined;
       if (c === previous) continue;
       const path = key(id, kind, row.id, col);
       const { text, runs, ...attrs } = c ?? {},
@@ -339,7 +337,7 @@ function readGrid(store: Backend, blockId: string, kind: string): Grid {
     const active = store.read(key(id, kind, name, 'active'));
     return ids(store, key(id, kind, name))
       .map((e) => e.id)
-      .filter((x) => active[x]);
+      .filter((x) => Object.hasOwn(active, x) && active[x]);
   };
   const columns = axis('columns').map((c) => ({
     ...store.read(key(id, kind, 'col', c)),

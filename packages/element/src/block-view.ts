@@ -1,4 +1,4 @@
-import { btn } from './database-dom.js';
+import { btn } from './button.js';
 import type { Block, CustomBlockType } from '@nobita/core';
 import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/core';
 import type { BlockHost } from './bridge.js';

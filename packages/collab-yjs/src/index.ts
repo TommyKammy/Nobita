@@ -40,6 +40,7 @@ class YBackend implements Backend {
     };
   }
   readonly origin = {};
+  readonly clockOrigin = {};
   readonly history: Y.UndoManager;
   constructor(readonly doc: Y.Doc) {
     const layout = this.map('splitLayout'),
@@ -154,7 +155,14 @@ class YBackend implements Backend {
     return this.history.canRedo();
   }
   private replay(direction: 'undo' | 'redo') {
+    // UndoManager restores replaced map values even with a deleteFilter.
+    // Preserve the actor's high-water mark outside undoable history.
+    const clocks = this.map('clocks'), actor = this.actor;
+    const clock = Number(clocks.get(actor) ?? 0);
     const entry = this.history[direction]();
+    if (clock > Number(clocks.get(actor) ?? 0)) {
+      this.doc.transact(() => clocks.set(actor, clock), this.clockOrigin);
+    }
     if (!entry) return false;
     const selection = entry.meta.get(selectionKey) as
       HistorySelection | undefined;
@@ -181,7 +189,7 @@ export class YjsCollaborationAdapter extends SharedAdapter {
     const backend = new YBackend(doc);
     super(backend, seed, presence);
     const listener = (tx: Y.Transaction) => {
-      if (!tx.changed.size || tx.origin === backend.origin) return;
+      if (!tx.changed.size || tx.origin === backend.origin || tx.origin === backend.clockOrigin) return;
       backend.captureOffsets(tx);
       if (tx.origin !== backend.history) this.received();
     };

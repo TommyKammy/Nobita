@@ -7,13 +7,14 @@ import { editorStylesPath, minifiedEditorStyles } from './minify-styles.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const styles = await minifiedEditorStyles();
 const minifyStylesPlugin = {
   name: 'minify-styles-ts',
   setup(build) {
     build.onLoad({ filter: /[/\\]styles\.ts$/ }, async args => {
       if (path.resolve(args.path) !== editorStylesPath) return null;
       return {
-        contents: await minifiedEditorStyles(),
+        contents: styles,
         loader: 'ts',
       };
     });
@@ -47,10 +48,12 @@ async function bundle(options) {
     compress: { passes: 3, if_return: false, sequences: false, inline: false, reduce_funcs: false },
     sourceMap: { content: map.text, filename, url: filename + '.map' },
   });
-  await mkdir(path.dirname(js.path), { recursive: true });
   await Promise.all([writeFile(js.path, result.code), writeFile(map.path, result.map)]);
 }
 
+// The package exports also serve the compiled modules to ESM consumers.
+await mkdir(path.join(root, 'dist'), { recursive: true });
+await writeFile(path.join(root, 'dist/styles.js'), styles);
 await Promise.all([
   bundle({entryPoints: ['src/collaboration.ts'], format: 'esm', outfile: 'dist/collaboration.js'}),
   bundle({

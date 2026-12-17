@@ -17,6 +17,7 @@ import {
   atomicRangeAt,
   blocksToHtml,
   blocksToMarkdown,
+  blocksToPlainText,
   createBlock,
   createDoc,
   dedentBlock,
@@ -98,7 +99,7 @@ import {
   selectionRange,
 } from './dom.js';
 import { pointAnchor, type FloatingAnchor } from './floating.js';
-import { blockRange, orderedRange, selectionBlocks } from './selection.js';
+import { blockRange, selectionBlocks } from './selection.js';
 import { readRunsFromDom, refreshInlinePageChips } from './inline-dom.js';
 import { Menu, type MenuItem } from './menu.js';
 import {
@@ -318,7 +319,6 @@ export class EditorBase implements BlockHost {
   #pageLinkQueryToken = 0;
   #pageLinkSyncQueued = false;
   #drag: DragState | null = null;
-  #savedSelection: EditorSelection | null = null;
   #selectedBlockIds = new Set<string>();
   #blockAnchorId: string | null = null;
   #blockFocusId: string | null = null;
@@ -330,6 +330,7 @@ export class EditorBase implements BlockHost {
   #bodyEvents = new AbortController();
   #composing = false;
   #compositionBlockId: string | null = null;
+  #compositionRange: EditorSelection | null = null;
   #ready = false;
   #onDocumentSelection = (): void => {
     this.#handleSelectionChange();
@@ -358,7 +359,7 @@ export class EditorBase implements BlockHost {
     this.#pageLink = null;
     this.#menu.close();
     this.#toolbar.hide();
-    this.#linkPopover.hide();
+    this.#linkPopover.finish();
     event.preventDefault();
     event.stopPropagation();
   };
@@ -935,14 +936,14 @@ export class EditorBase implements BlockHost {
       case 'deleteSoftLineBackward':
       case 'deleteHardLineBackward':
         event.preventDefault();
-        this.#onBackspace(blockId);
+        this.#deleteAtCaret(blockId, true);
         return;
       case 'deleteContentForward':
       case 'deleteWordForward':
       case 'deleteSoftLineForward':
       case 'deleteHardLineForward':
         event.preventDefault();
-        this.#onDelete(blockId);
+        this.#deleteAtCaret(blockId, false);
         return;
       case 'formatBold':
         event.preventDefault();
@@ -1121,7 +1122,7 @@ export class EditorBase implements BlockHost {
       }
       if (offset === 0) {
         event.preventDefault();
-        this.#onBackspace(blockId);
+        this.#deleteAtCaret(blockId, true);
       }
       return;
     }
@@ -1134,7 +1135,7 @@ export class EditorBase implements BlockHost {
       }
       if (offset >= length) {
         event.preventDefault();
-        this.#onDelete(blockId);
+        this.#deleteAtCaret(blockId, false);
       }
       return;
     }
@@ -1170,8 +1171,18 @@ export class EditorBase implements BlockHost {
       return;
     }
     event.preventDefault();
+    const code = this.#findView(blockId)?.block.type === 'code';
+    const text = code && event.clipboardData?.getData('text/plain');
+    if (text) {
+      this.#insertText(blockId, text.replace(/\r\n?/gu, '\n'), null);
+      return;
+    }
     const payload = readClipboardPayload(event, !!this.#options.sanitizeMediaUrl);
     if (!payload) return;
+    if (code) {
+      this.#insertText(blockId, blocksToPlainText(payload.blocks), null);
+      return;
+    }
     if (payload.inline && payload.blocks.length === 1 && payload.blocks[0]?.type === 'paragraph') {
       const text = plainText(payload.blocks[0].text);
       this.#insertText(blockId, text);
@@ -1188,7 +1199,7 @@ export class EditorBase implements BlockHost {
     if (blocks.length === 0) return;
     event.preventDefault();
     this.#copyBlocksToEvent(event, blocks);
-    if (cut) {
+    if (cut && !this.#readonly) {
       this.#deleteSelection();
     }
   }
@@ -1293,6 +1304,7 @@ export class EditorBase implements BlockHost {
       this.#focusBlock(next.id, 0);
       return;
     }
+    if (this.#readonly) return;
     const { doc, block } = appendParagraphAfter(this.store.doc, blockId);
     const caret: Point = { blockId: block.id, offset: 0 };
     this.#commit(doc, caretSelection(caret));
@@ -1570,7 +1582,18 @@ export class EditorBase implements BlockHost {
       'compositionstart',
       event => {
         if (this.#isNestedField(event.target)) return;
+        if (this.#readonly) return;
         this.#composing = true;
+        const selection = this.#currentSelection();
+        // Keep the native IME inside one editing node. The model owns the
+        // original range until confirmation, including the text after it.
+        if (selection && selection.anchor.blockId !== selection.focus.blockId) {
+          const range = this.#blockRange(selection);
+          if (range) {
+            this.#compositionRange = selection;
+            this.#restoreSelection(caretSelection(range.start), true);
+          }
+        }
         this.#compositionBlockId = this.#activeBlockId(null);
         this.#syncPlaceholders();
       },
@@ -1580,11 +1603,16 @@ export class EditorBase implements BlockHost {
     body.addEventListener(
       'compositionend',
       event => {
-        if (this.#isNestedField(event.target)) return;
+        if (!this.#composing || this.#isNestedField(event.target)) return;
         this.#composing = false;
         const blockId = this.#compositionBlockId ?? this.#activeBlockId(null);
         this.#compositionBlockId = null;
-        if (blockId) this.domInput(blockId);
+        const range = this.#compositionRange;
+        this.#compositionRange = null;
+        if (range && blockId) {
+          this.#restoreSelection(range, true);
+          if (event.data) this.#insertText(blockId, event.data, range);
+        } else if (blockId) this.domInput(blockId);
         this.#syncSlashMenu();
         this.#syncPlaceholders();
       },
@@ -1613,35 +1641,13 @@ export class EditorBase implements BlockHost {
       { signal }
     );
 
-    body.addEventListener(
-      'copy',
-      event => {
+    for (const type of ['copy', 'cut'] as const) {
+      body.addEventListener(type, event => {
         if (this.#isNestedField(event.target)) return;
-        if (this.#selectedBlockIds.size > 0) {
-          this.#copySelectedBlocks(event, false);
-          return;
-        }
-        const selection = this.#currentSelection();
-        const blockId = selection ? this.#ordered(selection).start.blockId : null;
-        if (blockId) this.copy(event, false);
-      },
-      { signal }
-    );
-
-    body.addEventListener(
-      'cut',
-      event => {
-        if (this.#isNestedField(event.target)) return;
-        if (this.#selectedBlockIds.size > 0) {
-          this.#copySelectedBlocks(event, true);
-          return;
-        }
-        const selection = this.#currentSelection();
-        const blockId = selection ? this.#ordered(selection).start.blockId : null;
-        if (blockId) this.copy(event, true);
-      },
-      { signal }
-    );
+        if (this.#selectedBlockIds.size > 0) this.#copySelectedBlocks(event, type === 'cut');
+        else this.copy(event, type === 'cut');
+      }, { signal });
+    }
 
     body.addEventListener(
       'focusin',
@@ -1939,6 +1945,7 @@ export class EditorBase implements BlockHost {
     window.addEventListener('resize', this.#onViewportChange, { signal });
     window.addEventListener('keydown', this.#onWindowKeyDown, capture);
     this.#tail.addEventListener('mousedown', event => {
+      if (this.#readonly) return;
       event.preventDefault();
       const blocks = this.store.doc.blocks;
       const last = blocks[blocks.length - 1];
@@ -1963,6 +1970,8 @@ export class EditorBase implements BlockHost {
   #onStoreChange(change: { doc: Doc; previous: Doc; source: string }): void {
     if (this.#destroyed) return;
     if (change.source === 'replace') {
+      this.#composing = false;
+      this.#compositionBlockId = this.#compositionRange = null;
       this.#display.databases.clear();
       this.#docEpoch += 1;
       this.clearBlockSelection();
@@ -2241,11 +2250,6 @@ export class EditorBase implements BlockHost {
     );
   }
 
-  #ordered(selection: EditorSelection): { start: Point; end: Point } {
-    const { start, end } = orderedRange(this.store.doc.blocks, selection);
-    return { start, end };
-  }
-
   #blockRange(
     selection: EditorSelection,
     blocks: readonly Block[] = this.store.doc.blocks
@@ -2295,11 +2299,13 @@ export class EditorBase implements BlockHost {
 
   /** ---- input ---- */
 
-  #insertText(blockId: string, text: string): void {
+  // Paste and IME confirmation are independent undo steps. An IME may also
+  // supply the original range from before the native selection collapsed.
+  #insertText(blockId: string, text: string, replacement?: EditorSelection | null): void {
     if (this.#readonly || !text) return;
     let doc = this.store.doc;
     let point = this.#pointFromCaret(blockId);
-    const selection = this.#currentSelection();
+    const selection = replacement ?? this.#currentSelection();
     if (selection && !this.#isCollapsed(selection)) {
       const deleted = this.#applyDeletion(doc, selection);
       doc = deleted.doc;
@@ -2311,7 +2317,7 @@ export class EditorBase implements BlockHost {
     const before = plainText(block.text);
 
     // Block shortcuts: "# " → heading, "- " → list, "``` " → code, ...
-    if (text === ' ') {
+    if (replacement === undefined && text === ' ' && block.type !== 'code') {
       const blockMatch = matchBlockMarkdown(`${before} `);
       if (blockMatch && point.offset === before.length) {
         doc = setBlockType(
@@ -2354,30 +2360,23 @@ export class EditorBase implements BlockHost {
       }
     }
 
-    const marks = this.#pendingMarks;
-    const runs = insertTextAt(
-      block.text,
-      point.offset,
-      text,
-      marks === undefined ? undefined : marks
-    );
+    const runs = insertTextAt(block.text, point.offset, text, block.type === 'code' ? {} : this.#pendingMarks);
     doc = replaceBlockText(doc, point.blockId, runs);
     const caret: Point = { blockId: point.blockId, offset: point.offset + text.length };
     this.#pendingMarks = undefined;
-    this.#commit(doc, caretSelection(caret), { mergeKey: `text:${point.blockId}` });
+    this.#commit(doc, caretSelection(caret), replacement !== undefined ? {} : { mergeKey: `text:${point.blockId}` });
+    if (replacement !== undefined || block.type === 'code') return;
 
     if (text === '/' && this.#isSlashPosition(before, point.offset)) {
       this.#openSlashMenu(point.blockId, point.offset);
     } else if (
       text === '@' &&
-      block.type !== 'code' &&
       this.#options.mentionProvider &&
       this.#isSlashPosition(before, point.offset)
     ) {
       void this.#openMentionMenu(point.blockId, point.offset);
     } else if (
       text === '[' &&
-      block.type !== 'code' &&
       this.#options.pageProvider &&
       point.offset > 0 &&
       before[point.offset - 1] === '[' &&
@@ -2403,42 +2402,19 @@ export class EditorBase implements BlockHost {
     const range = this.#blockRange(selection, doc.blocks);
     if (!range) return { doc, caret: null };
     const { flat, start, end, startIndex, endIndex } = range;
-    if (startIndex === endIndex) {
-      const block = flat[startIndex];
-      if (!block) return { doc, caret: null };
-      const runs = deleteTextRange(block.text, start.offset, end.offset);
-      return {
-        doc: replaceBlockText(doc, start.blockId, runs),
-        caret: { blockId: start.blockId, offset: Math.min(start.offset, runsLength(runs)) },
-      };
-    }
-    const startBlock = flat[startIndex];
-    const endBlock = flat[endIndex];
-    if (!startBlock || !endBlock) return { doc, caret: null };
-    const between = flat.slice(startIndex + 1, endIndex).map(block => block.id);
-    let next = replaceBlockText(
-      doc,
-      start.blockId,
-      normalizeRuns([
-        ...sliceRuns(startBlock.text, 0, start.offset),
-        ...sliceRuns(endBlock.text, end.offset, runsLength(endBlock.text)),
-      ])
-    );
-    next = {
-      ...next,
-      blocks: setChildrenDeep(next.blocks, start.blockId, [
-        ...startBlock.children,
-        ...endBlock.children,
-      ]),
-    };
-    for (const id of [...between, end.blockId]) next = removeById(next, id);
-    return {
-      doc: next,
-      caret: {
-        blockId: start.blockId,
-        offset: Math.min(start.offset, runsLength(findBlock(next.blocks, start.blockId)?.text ?? [])),
-      },
-    };
+    const startBlock = flat[startIndex]!;
+    const endBlock = flat[endIndex]!;
+    const text = normalizeRuns([
+      ...sliceRuns(startBlock.text, 0, start.offset),
+      ...sliceRuns(endBlock.text, end.offset, runsLength(endBlock.text)),
+    ]);
+    const caret = { blockId: start.blockId, offset: Math.min(start.offset, runsLength(text)) };
+    if (startIndex === endIndex) return { doc: replaceBlockText(doc, start.blockId, text), caret };
+    const next = updateBlock(doc, start.blockId, block => ({
+      ...block, text, children: [...block.children, ...endBlock.children],
+    }));
+    const removed = new Set(flat.slice(startIndex + 1, endIndex + 1).map(block => block.id));
+    return { doc: removeBlocks(next, removed).doc, caret };
   }
 
   #deleteSelection(): void {
@@ -2452,28 +2428,26 @@ export class EditorBase implements BlockHost {
 
   #onEnter(blockId: string): void {
     const selection = this.#currentSelection();
-    if (selection && !this.#isCollapsed(selection)) {
-      this.#deleteSelection();
-    }
-    const point = this.#pointFromCaret(blockId);
-    const block = findBlock(this.store.doc.blocks, blockId);
+    const replacing = selection && !this.#isCollapsed(selection);
+    const { doc, caret: point } = replacing
+      ? this.#applyDeletion(this.doc, selection)
+      : { doc: this.doc, caret: this.#pointFromCaret(blockId) };
+    if (!point) return;
+    blockId = point.blockId;
+    const block = findBlock(doc.blocks, blockId);
     if (!block) return;
-    if (block.type === 'page') {
-      this.#insertParagraphAfter(blockId);
-      return;
-    }
-    if (block.type === 'table') {
-      this.#insertParagraphAfter(blockId);
+    if (block.type === 'page' || block.type === 'table') {
+      this.#insertParagraphAfter(blockId, doc);
       return;
     }
     const length = runsLength(block.text);
     const text = plainText(block.text);
 
-    if (block.type !== 'code' && text === '---') {
+    if (!replacing && block.type !== 'code' && text === '---') {
       this.#convertBlock(blockId, 'divider');
       return;
     }
-    if (block.type !== 'code' && text === '```') {
+    if (!replacing && block.type !== 'code' && text === '```') {
       this.#convertBlock(blockId, 'code');
       return;
     }
@@ -2483,7 +2457,7 @@ export class EditorBase implements BlockHost {
       return;
     }
 
-    if (text.length === 0 && (block.type === 'bulleted' || block.type === 'numbered' || block.type === 'todo')) {
+    if (!replacing && text.length === 0 && (block.type === 'bulleted' || block.type === 'numbered' || block.type === 'todo')) {
       const location = locateBlock(this.store.doc.blocks, blockId);
       if (location && location.depth > 0) {
         this.#dedent(blockId);
@@ -2494,95 +2468,68 @@ export class EditorBase implements BlockHost {
     }
 
     if (point.offset >= length && (block.type === 'heading' || block.type === 'quote' || block.type === 'callout')) {
-      this.#insertParagraphAfter(blockId);
+      this.#insertParagraphAfter(blockId, doc);
       return;
     }
 
-    const result = splitBlock(this.store.doc, blockId, point.offset);
+    const result = splitBlock(doc, blockId, point.offset);
     const caret: Point = { blockId: result.newBlock.id, offset: 0 };
     this.#commit(result.doc, caretSelection(caret));
     this.#focusBlock(caret.blockId, caret.offset);
   }
 
-  #insertParagraphAfter(blockId: string): void {
-    const { doc, block } = appendParagraphAfter(this.store.doc, blockId);
+  #insertParagraphAfter(blockId: string, previous = this.doc): void {
+    const { doc, block } = appendParagraphAfter(previous, blockId);
     const caret: Point = { blockId: block.id, offset: 0 };
     this.#commit(doc, caretSelection(caret));
     this.#focusBlock(block.id, 0);
   }
 
-  #onBackspace(blockId: string): void {
-    this.#scheduleMentionSync();
-    this.#schedulePageLinkSync();
+  #deleteAtCaret(blockId: string, backward: boolean): void {
     const selection = this.#currentSelection();
     if (selection && !this.#isCollapsed(selection)) {
       this.#deleteSelection();
       return;
     }
+    this.#scheduleMentionSync();
+    this.#schedulePageLinkSync();
     const point = this.#pointFromCaret(blockId);
-    const block = findBlock(this.store.doc.blocks, blockId);
+    const block = findBlock(this.doc.blocks, blockId);
     if (!block) return;
-    if (point.offset > 0) {
-      const atomic = atomicRangeAt(block.text, point.offset - 1);
-      const start = atomic?.start ?? point.offset - 1;
-      const end = atomic?.end ?? point.offset;
+    const index = backward ? point.offset - 1 : point.offset;
+    if (index >= 0 && index < runsLength(block.text)) {
+      const atomic = atomicRangeAt(block.text, index);
+      const grapheme = atomic ? undefined
+        : (graphemes ??= new Intl.Segmenter()).segment(plainText(block.text)).containing(index);
+      const start = atomic?.start ?? grapheme!.index;
+      const end = atomic?.end ?? start + grapheme!.segment.length;
       const runs = deleteTextRange(block.text, start, end);
-      const caret: Point = { blockId, offset: start };
-      this.#commit(replaceBlockText(this.store.doc, blockId, runs), caretSelection(caret), {
+      this.#commit(replaceBlockText(this.doc, blockId, runs), caretSelection({ blockId, offset: start }), {
         mergeKey: `delete:${blockId}`,
       });
       return;
     }
-    if (block.type !== 'paragraph' && isTextualBlock(block)) {
-      const next = setBlockType(this.store.doc, blockId, 'paragraph');
-      const caret: Point = { blockId, offset: 0 };
-      this.#commit(next, caretSelection(caret));
+    if (backward && block.type !== 'paragraph' && isTextualBlock(block)) {
+      this.#commit(setBlockType(this.doc, blockId, 'paragraph'), caretSelection(point));
       return;
     }
-    const location = locateBlock(this.store.doc.blocks, blockId);
-    if (location && location.depth > 0) {
+    const location = locateBlock(this.doc.blocks, blockId);
+    if (backward && location && location.depth > 0) {
       this.#dedent(blockId);
       return;
     }
-    const previous = location ? location.siblings[location.index - 1] : undefined;
-    if (previous && !isTextualBlock(previous)) return;
-    const merged = mergeBlockWithPrevious(this.store.doc, blockId);
-    if (!merged) return;
-    const caret: Point = { blockId: merged.caretBlockId, offset: merged.caretOffset };
-    this.#commit(merged.doc, caretSelection(caret));
-    this.#focusBlock(caret.blockId, caret.offset);
-  }
-
-  #onDelete(blockId: string): void {
-    this.#scheduleMentionSync();
-    this.#schedulePageLinkSync();
-    const selection = this.#currentSelection();
-    if (selection && !this.#isCollapsed(selection)) {
-      this.#deleteSelection();
-      return;
+    const adjacent = location?.siblings[location.index + (backward ? -1 : 1)];
+    if (adjacent && !isTextualBlock(adjacent)) return;
+    if (backward) {
+      const merged = mergeBlockWithPrevious(this.doc, blockId);
+      if (!merged) return;
+      const caret = { blockId: merged.caretBlockId, offset: merged.caretOffset };
+      this.#commit(merged.doc, caretSelection(caret));
+      this.#focusBlock(caret.blockId, caret.offset);
+    } else {
+      const merged = mergeBlockWithNext(this.doc, blockId);
+      if (merged) this.#commit(merged, caretSelection(point));
     }
-    const point = this.#pointFromCaret(blockId);
-    const block = findBlock(this.store.doc.blocks, blockId);
-    if (!block) return;
-    const length = runsLength(block.text);
-    if (point.offset < length) {
-      const atomic = atomicRangeAt(block.text, point.offset);
-      const start = atomic?.start ?? point.offset;
-      const end = atomic?.end ?? point.offset + 1;
-      const runs = deleteTextRange(block.text, start, end);
-      const caret: Point = { blockId, offset: start };
-      this.#commit(replaceBlockText(this.store.doc, blockId, runs), caretSelection(caret), {
-        mergeKey: `delete:${blockId}`,
-      });
-      return;
-    }
-    const location = locateBlock(this.store.doc.blocks, blockId);
-    const next = location ? location.siblings[location.index + 1] : undefined;
-    if (next && !isTextualBlock(next)) return;
-    const merged = mergeBlockWithNext(this.store.doc, blockId);
-    if (!merged) return;
-    const caret: Point = { blockId, offset: point.offset };
-    this.#commit(merged, caretSelection(caret));
   }
 
   #convertBlock(blockId: string, type: BlockType, props: Partial<BlockProps> = {}): void {
@@ -3162,35 +3109,15 @@ export class EditorBase implements BlockHost {
       return;
     }
     const { start, end, flat, startIndex, endIndex } = range;
-    let state: InlineMark;
-    if (startIndex === endIndex) {
-      state = markStateInRange(block.text, start.offset, end.offset);
-    } else {
-      state = {
-        ...markStateInRange(block.text, start.offset, runsLength(block.text)),
-      };
-      let highlight: HighlightColor | undefined;
-      let color: TextColor | undefined;
-      let first = true;
-      for (let index = startIndex; index <= endIndex; index += 1) {
-        const current = flat[index];
-        if (!current) continue;
-        const from = index === startIndex ? start.offset : 0;
-        const to = index === endIndex ? end.offset : runsLength(current.text);
-        const part = markStateInRange(current.text, from, to);
-        if (first) {
-          highlight = part.highlight;
-          color = part.color;
-          first = false;
-        } else {
-          if (highlight !== part.highlight) highlight = undefined;
-          if (color !== part.color) color = undefined;
-        }
-      }
-      if (highlight) state.highlight = highlight;
-      else delete state.highlight;
-      if (color) state.color = color;
-      else delete state.color;
+    const state = markStateInRange(
+      block.text, start.offset, startIndex === endIndex ? end.offset : runsLength(block.text)
+    );
+    // The toolbar displays a color only when the entire selection shares it.
+    for (let index = startIndex + 1; index <= endIndex && (state.highlight || state.color); index += 1) {
+      const current = flat[index]!;
+      const part = markStateInRange(current.text, 0, index === endIndex ? end.offset : runsLength(current.text));
+      if (state.highlight !== part.highlight) delete state.highlight;
+      if (state.color !== part.color) delete state.color;
     }
     this.#toolbar.show(
       rect,
@@ -3283,28 +3210,11 @@ export class EditorBase implements BlockHost {
     if (!range) return false;
     const { start, end, flat, startIndex, endIndex } = range;
     let doc = this.store.doc;
-    if (startIndex === endIndex) {
-      const block = flat[startIndex];
-      if (!block) return false;
-      doc = replaceBlockText(
-        doc,
-        start.blockId,
-        transform(block.text, start.offset, end.offset)
-      );
-    } else {
-      for (let index = startIndex; index <= endIndex; index += 1) {
-        const block = flat[index];
-        if (!block) continue;
-        const current = findBlock(doc.blocks, block.id);
-        if (!current) continue;
-        const from = index === startIndex ? start.offset : 0;
-        const to = index === endIndex ? end.offset : runsLength(current.text);
-        doc = replaceBlockText(
-          doc,
-          block.id,
-          transform(current.text, from, to)
-        );
-      }
+    for (let index = startIndex; index <= endIndex; index += 1) {
+      const block = flat[index]!;
+      const from = index === startIndex ? start.offset : 0;
+      const to = index === endIndex ? end.offset : runsLength(block.text);
+      doc = replaceBlockText(doc, block.id, transform(block.text, from, to));
     }
     this.#commit(doc, selection);
     return true;
@@ -3347,45 +3257,20 @@ export class EditorBase implements BlockHost {
     if (!selection || this.#isCollapsed(selection)) return;
     const rect = selectionRect(this.root);
     if (!rect) return;
-    this.#savedSelection = selection;
-    const { start, end } = this.#ordered(selection);
-    const block = findBlock(this.store.doc.blocks, start.blockId);
-    const initial = block ? markStateInRange(block.text, start.offset, Math.max(start.offset + 1, end.offset)).link : undefined;
+    const range = this.#blockRange(selection);
+    if (!range) return;
+    const { start, end, flat, startIndex, endIndex } = range;
+    const block = flat[startIndex]!;
+    const initial = markStateInRange(
+      block.text, start.offset, startIndex === endIndex ? end.offset : runsLength(block.text)
+    ).link;
     this.#toolbar.hide();
     this.#linkPopover.show(rect, initial, value => {
-      const restored = this.#savedSelection;
-      this.#savedSelection = null;
-      if (!restored) return;
-      this.#restoreSelection(restored);
+      if (this.#readonly) return;
+      this.#restoreSelection(selection);
+      if (value === undefined) return;
       const link = value ? normalizeLink(value) : null;
-      const range = this.#blockRange(restored);
-      if (!range) return;
-      const { start, end, flat, startIndex, endIndex } = range;
-      let doc = this.store.doc;
-      const linkMark: InlineMark | undefined = link ? { link } : undefined;
-      if (startIndex === endIndex) {
-        const target = flat[startIndex];
-        if (target) {
-          doc = replaceBlockText(
-            doc,
-            start.blockId,
-            applyMarkPatch(target.text, start.offset, end.offset, { link })
-          );
-        }
-      } else {
-        for (let index = startIndex; index <= endIndex; index += 1) {
-          const current = flat[index];
-          if (!current) continue;
-          const from = index === startIndex ? start.offset : 0;
-          const to = index === endIndex ? end.offset : runsLength(current.text);
-          doc = replaceBlockText(
-            doc,
-            current.id,
-            applyMarkPatch(current.text, from, to, { link: linkMark ? link : null })
-          );
-        }
-      }
-      this.#commit(doc, restored, { restore: true });
+      this.#transformSelection((runs, from, to) => applyMarkPatch(runs, from, to, { link }));
     });
   }
 
@@ -4060,7 +3945,7 @@ export class EditorBase implements BlockHost {
     let doc = this.store.doc;
     const children = findBlock(doc.blocks, blockId)?.children ?? [];
     if (children.length > 0) doc = insertBlocksAfter(doc, blockId, children);
-    doc = removeById(doc, blockId);
+    doc = removeBlocks(doc, new Set([blockId])).doc;
     const caret: Point = { blockId: previous?.id ?? next?.id ?? flat[0]?.id ?? blockId, offset: 0 };
     this.#commit(doc, caretSelection(caret));
     this.#focusBlock(caret.blockId, caret.offset);
@@ -4226,39 +4111,11 @@ function caretSelection(point: Point): EditorSelection {
   return { anchor: point, focus: point };
 }
 
+// DOM positions use UTF-16 offsets, but a single deletion spans a grapheme.
+let graphemes: Intl.Segmenter | undefined;
+
 function replaceBlockText(doc: Doc, blockId: string, runs: Block['text']): Doc {
   return updateBlock(doc, blockId, block => block.text === runs ? block : { ...block, text: runs });
-}
-
-function setChildrenDeep(blocks: readonly Block[], blockId: string, children: Block[]): Block[] {
-  return blocks.map(block => {
-    if (block.id === blockId) return { ...block, children };
-    const next = setChildrenDeep(block.children, blockId, children);
-    return next === block.children ? block : { ...block, children: next };
-  });
-}
-
-function removeById(doc: Doc, blockId: string): Doc {
-  const remove = (blocks: readonly Block[]): Block[] | null => {
-    const index = blocks.findIndex(block => block.id === blockId);
-    if (index >= 0) {
-      const next = blocks.slice();
-      next.splice(index, 1);
-      return next;
-    }
-    let changed = false;
-    const next = blocks.map(block => {
-      const children = remove(block.children);
-      if (children) {
-        changed = true;
-        return { ...block, children };
-      }
-      return block;
-    });
-    return changed ? next : null;
-  };
-  const blocks = remove(doc.blocks);
-  return blocks ? { ...doc, blocks } : doc;
 }
 
 function appendParagraphAfter(doc: Doc, blockId: string): { doc: Doc; block: Block } {

@@ -22,10 +22,12 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 
 | Entry | Initial editor | First table | First database | All chunks |
 | --- | ---: | ---: | ---: | ---: |
-| `@nobita/element` | 122,691 | 0 | 0 | 126,236 |
-| `@nobita/element/lite` | 85,313 | 10,945 | 33,027 | 130,725 |
+| `@nobita/element` | 121,443 | 0 | 0 | 124,988 |
+| `@nobita/element/lite` | 80,258 | 14,802 | 36,869 | 129,513 |
 
-Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI requires at least a 20% initial reduction and at most 5% total growth. It also checks the placement of the table, database and database popover modules.
+Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 81,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views, database popovers and database DOM helpers stay out of the initial lite download.
+
+Compared with `d8ea07e` on the same toolchain, the lite entry saves 5,055 bytes on startup and 1,212 bytes across all chunks. The shared button is independent of the database DOM helpers, and compiled ESM uses the same minified styles as the standalone builds. Loading a table or database first now fetches more deferred code. Including the initial editor, the first table costs 95,060 bytes (previously 96,258) and the first database 117,127 bytes (previously 118,340).
 
 Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, printing offscreen and pending blocks, editing, recovery, undo during loading, destruction and coexistence with the full editor.
 
