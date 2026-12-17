@@ -38,6 +38,14 @@ it('supports quoted and legacy versions and detects stale saves', async () => {
   expect(await result.json()).toMatchObject({ doc: { title: 'Test' }, version: 2 });
 });
 
+it('repairs a legacy null blocks field through D1 bind and RETURNING', async () => {
+  const body = JSON.stringify({ doc: { ...doc, id: 'repair' } });
+  await send(body, '0', 'repair');
+  db.exec("UPDATE nobita_docs SET doc = json_set(doc, '$.blocks', NULL), updated_at = 1 WHERE id = 'repair'");
+  expect((await send(body, '1', 'repair')).headers.get('etag')).toBe('"2"');
+  expect(db.prepare("SELECT updated_at FROM nobita_docs WHERE id = 'repair'").get()!.updated_at).not.toBe(1);
+});
+
 it('rejects invalid ids, versions, unbounded trees and streamed bodies without a size header', async () => {
   expect((await send(undefined, undefined, '%')).status).toBe(400);
   for (const match of ['*', 'W/"2"', '"1', '1"']) {

@@ -33,7 +33,7 @@ export interface NobitaReactHandle {
   redo(): boolean;
 }
 
-export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
+export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'virtualize' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
   doc?: Doc | string;
   readonly?: boolean;
   theme?: NobitaTheme;
@@ -189,9 +189,10 @@ export const NobitaEditor = forwardRef<NobitaReactHandle, NobitaEditorProps>(
 
     return createElement('nobita-editor', {
       ref: hostRef,
+      ...(props.virtualize !== undefined && { virtualize: props.virtualize }),
       ...(props.dictionary && { dictionary: props.dictionary }),
       ...(props.className ? { class: props.className } : {}),
-      ...(props.placeholder ? { placeholder: props.placeholder } : {}),
+      ...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {}),
       style,
     });
   }

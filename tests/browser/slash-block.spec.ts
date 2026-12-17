@@ -11,7 +11,7 @@ async function setup(page: Page, context: 'empty' | 'text' | 'children' = 'empty
       children: context === 'children' ? [{ ...third!, id: 'child' }] : [],
     }, third!] });
     const command = {
-      id: 'ticket', label: '案件カード', keywords: ['ticket'],
+      id: 'ticket', label: '案件カード', group: 'プロジェクト', keywords: ['ticket'],
       create: () => ({
         id: 'card', type: 'custom:ticket' as const, text: [], children: [],
         props: { data: { status: 'open' } },
@@ -34,6 +34,7 @@ test('Japanese slash insertion commits once, focuses the following paragraph and
   await cdp.send('Input.imeSetComposition', { text: 'あんけん', selectionStart: 4, selectionEnd: 4 });
   await cdp.send('Input.insertText', { text: '案件' });
   await expect(cardItem(page)).toBeVisible();
+  await expect(page.locator('.nb-menu-group', { hasText: 'プロジェクト' })).toBeVisible();
   await page.evaluate(() => {
     const body = window.__editor!.root.querySelector('.nb-body')!;
     body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));

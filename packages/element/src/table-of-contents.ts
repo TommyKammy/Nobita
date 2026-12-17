@@ -91,20 +91,7 @@ export function registerTableOfContents(editor: NobitaEditor): () => void {
   }
 
   let unsubscribe: (() => void) | undefined;
-  let pendingCleanup = false;
-  function prune(): void {
-    for (const [id, nav] of views) {
-      if (!editor.root.contains(nav)) views.delete(id);
-    }
-    if (!views.size) {
-      unsubscribe?.();
-      unsubscribe = undefined;
-      snapshot = undefined;
-      headings = [];
-    }
-  }
-
-  editor.registerCustomBlock(type, block => {
+  editor.registerCustomBlock(type, (block, _readonly, signal) => {
     sync();
     const nav = document.createElement('nav');
     nav.className = 'nb-toc';
@@ -114,18 +101,16 @@ export function registerTableOfContents(editor: NobitaEditor): () => void {
     nav.append(caption, document.createElement('div'));
     paint(nav);
     views.set(block.id, nav);
-    unsubscribe ??= editor.store.subscribe(() => {
-      prune();
-      if (views.size) sync();
+    unsubscribe ??= editor.store.subscribe(sync);
+    signal.addEventListener('abort', () => {
+      if (views.get(block.id) !== nav) return;
+      views.delete(block.id);
+      if (views.size) return;
+      unsubscribe?.();
+      unsubscribe = undefined;
+      snapshot = undefined;
+      headings = [];
     });
-    // A virtual scroll can replace widgets without producing a store change.
-    if (!pendingCleanup) {
-      pendingCleanup = true;
-      queueMicrotask(() => {
-        pendingCleanup = false;
-        prune();
-      });
-    }
     return nav;
   });
   const removeCommand = editor.registerSlashBlock({

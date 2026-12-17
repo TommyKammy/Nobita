@@ -4,6 +4,8 @@ import {
 } from '@nobita/core';
 import type { BlockHost } from './bridge.js';
 import type { DeferredRenderers } from './block-view.js';
+import { styleInstaller } from './install-styles.js';
+import { styles } from './base-styles.js';
 import { el } from './dom.js';
 import { EditorBase, type NobitaOptions } from './editor.js';
 
@@ -58,6 +60,8 @@ function printBlock(block: Block, host: BlockHost): HTMLElement {
 
 // Each live placeholder waits for the next successful import of its own kind.
 const waiting = { table: new Set<() => void>(), database: new Set<() => void>() };
+const installBase = styleInstaller(styles);
+const sheets: Partial<Record<'table' | 'database', typeof installBase>> = {};
 const renderers: DeferredRenderers = {
   print(views, enabled) {
     // Include nested and already-mounted views, even if their block didn't change.
@@ -87,9 +91,13 @@ const renderers: DeferredRenderers = {
       status.textContent = t(kind === 'table' ? 'Loading table…' : 'Loading database…');
       try {
         if (kind === 'table') {
-          renderers.table = (await import('./table-view.js')).SimpleTableView;
+          const module = await import('./table-view.js');
+          sheets.table ??= styleInstaller(module.styles);
+          renderers.table = module.SimpleTableView;
         } else {
-          renderers.database = (await import('./database-view.js')).DatabaseView;
+          const module = await import('./database-view.js');
+          sheets.database ??= styleInstaller(module.styles);
+          renderers.database = module.DatabaseView;
         }
       } catch {
         status.textContent = t(kind === 'table' ? 'Could not load table.' : 'Could not load database.');
@@ -122,5 +130,19 @@ const renderers: DeferredRenderers = {
 
 /** Mount without registering a custom element. Load rich block UIs on first render. */
 export function createEditor(container: HTMLElement, options: NobitaOptions = {}): EditorBase {
-  return new EditorBase(container, options, renderers);
+  // Imports are shared; install a feature sheet just once per shadow root.
+  const pending = new Set(['table', 'database']);
+  let ensure: (kind: 'table' | 'database') => void;
+  return new EditorBase(container, options, {
+    print: renderers.print,
+    load: renderers.load,
+    get table() { ensure('table'); return renderers.table; },
+    get database() { ensure('database'); return renderers.database; },
+  }, (root, signal) => {
+    installBase(root, signal);
+    ensure = kind => {
+      const install = sheets[kind];
+      if (install && pending.delete(kind)) install(root, signal);
+    };
+  });
 }

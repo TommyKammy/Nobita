@@ -644,6 +644,22 @@ svg {
   user-select: none;
 }
 
+.save-status[data-state="error"], #recovery {
+  color: var(--text);
+  font-weight: 600;
+}
+
+#recovery {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+
+#recovery button {
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .save-dot {
   width: 5px;
   height: 5px;
@@ -1391,7 +1407,7 @@ svg {
     padding-left: 8px;
   }
 
-  .save-status {
+  .save-status:not([data-state="error"]) {
     display: none;
   }
 

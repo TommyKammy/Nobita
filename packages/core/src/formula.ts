@@ -194,7 +194,7 @@ function unit(v: FormulaValue | undefined) {
 function apply(
   op: string,
   args: FormulaValue[],
-  now: () => string
+  now: (daily?: boolean) => string
 ): FormulaValue {
   const [a, b, c] = args;
   switch (op) {
@@ -287,7 +287,7 @@ function apply(
     case 'now':
       return now();
     case 'today':
-      return now().slice(0, 10);
+      return now(true).slice(0, 10);
     case 'dateBetween':
       return Math.trunc((Date.parse(str(a)) - Date.parse(str(b))) / unit(c));
     case 'dateAdd':
@@ -312,7 +312,7 @@ export function runFormula(
   prop: (id: string) => FormulaValue,
   pluck: (relation: string, column: string) => FormulaValue[],
   step: () => void,
-  now: () => string
+  now: (daily?: boolean) => string
 ): FormulaValue {
   const evaluate = (node: Node): FormulaValue => {
     step();

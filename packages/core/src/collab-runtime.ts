@@ -7,6 +7,7 @@ import {
   type PeerPresence,
   type RemoteDocUpdate,
 } from './collab.js';
+import { placements } from './order.js';
 import { bodyText, JoinedText, type TextBackend } from './joined-text.js';
 import { BOOLEAN_MARK_KEYS } from './types.js';
 import { marksAt, plainText } from './text.js';
@@ -237,8 +238,6 @@ function writeGrid(
       (a.length === b.length && a.every((v, i) => v.id === b[i]!.id))
     )
       return;
-    const nextIds = new Set(b.map((x) => x.id)),
-      oldIds = new Set(a.map((x) => x.id));
     if (a.length === 0 && store.list(key(id, kind, axis)).length === 0) {
       const path = key(id, kind, axis),
         active = key(id, kind, axis, 'active');
@@ -248,23 +247,17 @@ function writeGrid(
       });
       return;
     }
-    const oldOrder = a.map((x) => x.id).filter((x) => nextIds.has(x));
+    const nextIds = new Set(b.map((x) => x.id));
+    const oldIds = new Map(a.map((x, i) => [x.id, i]));
+    const changes = placements(b.map((x) => oldIds.get(x.id) ?? -1));
+    let previous;
     for (let i = b.length - 1; i >= 0; i--) {
-      const item = b[i]!,
-        at = oldOrder.indexOf(item.id),
-        following = b[i + 1]?.id;
-      if (at >= 0 && oldOrder[at + 1] === following) continue;
-      if (at >= 0) oldOrder.splice(at, 1);
-      oldOrder.splice(
-        following === undefined ? oldOrder.length : oldOrder.indexOf(following),
-        0,
-        item.id
-      );
-      place(store, key(id, kind, axis), item.id, following, clock);
+      if (changes.has(i))
+        previous = place(store, key(id, kind, axis), b[i]!.id, b[i + 1]?.id, clock, previous);
     }
     const active = key(id, kind, axis, 'active');
     for (const x of nextIds) if (!oldIds.has(x)) store.field(active, x, true);
-    for (const x of oldIds)
+    for (const x of oldIds.keys())
       if (!nextIds.has(x)) store.field(active, x, undefined);
   }
   order('columns', oldColumns, columns);
@@ -606,6 +599,7 @@ export class SharedAdapter implements CollaborationAdapter {
     // Concurrent ancestor moves may form a cycle. Detach its lowest ID on every replica.
     const done = new Set<string>();
     for (const id of live) {
+      if (parents.get(id) === null || done.has(id)) continue;
       const path = new Set<string>();
       let node: string | null = id;
       while (node !== null && !done.has(node)) {
@@ -629,12 +623,12 @@ export class SharedAdapter implements CollaborationAdapter {
     const children = (parent: string | null): Block[] => {
       const group = groups.get(parent);
       if (!group) return [];
-      const missing = new Set(group),
-        ordered = ids(
-          s,
-          key('children', parent === null ? 'root' : 'block', parent ?? '')
-        ).flatMap((e) => (missing.delete(e.id) ? [e.id] : []));
-      return [...ordered, ...missing].map((id) => {
+      const missing = new Set(group);
+      const ordered: string[] = [];
+      for (const { id } of ids(s, key('children', parent === null ? 'root' : 'block', parent ?? '')))
+        if (missing.delete(id)) ordered.push(id);
+      for (const id of missing) ordered.push(id);
+      return ordered.map((id) => {
         const props = s.read(key(id, 'props')),
           grids = s.read(key(id, 'grids'));
         for (const kind of Object.keys(grids))

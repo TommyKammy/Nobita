@@ -370,7 +370,10 @@ Exports are part of the core, not the UI:
 
 ## Theming and isolation
 
-The component creates its own shadow root and injects one stylesheet. The host
+The full component installs one stylesheet in its shadow root. The lite entry
+installs a common sheet and adds each table or database sheet once per root
+when its renderer becomes available. Instances in one document share constructable
+stylesheets. Destroying an instance preserves host-provided sheets. The host
 controls tokens through CSS custom properties. `theme="dark"` sets attributes
 that swap the token set; `auto` follows `prefers-color-scheme`. No global CSS is
 injected and block content is rendered with DOM APIs and `textContent`, not
@@ -380,6 +383,9 @@ HTML strings, except for trusted static icon markup.
 
 - Initial window construction indexes the document tree and estimates top-level heights. DOM work scales with mounted blocks and their children. The document model stays in memory.
 - A single-block edit still compares sibling references. It usually avoids rebuilding the index, allocating a height array and rendering offscreen views.
+- Multi-block selection indexes valid IDs in a single traversal. Range deletion removes the selected subtrees in one batch.
+- Collaborative diffs keep a longest increasing subsequence of retained sibling positions in place. The same calculation handles row and column order. Ordered lists take linear time and reorders take O(n log n) for this step. Replicas still rebuild their local snapshot after a change.
+- Formula projections share one number formatter per formatted column. The next projection after UTC midnight refreshes `today()`. A projection using `now()` also refreshes when the millisecond changes.
 - Local history restores immutable document snapshots. Collaborative history uses adapter operations.
 
 See the [measured editing times and bundle sizes](../README.md#performance) and [CI performance limits](testing.md#performance-benchmark).

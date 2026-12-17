@@ -1,12 +1,12 @@
 import {controllerMethods} from '../../packages/element/scripts/controller-methods.mjs';
 import { defineConfig } from 'vite';
-import { editorStylesPath, minifiedEditorStyles } from '../../packages/element/scripts/minify-styles.mjs';
+import { stylePaths, minifiedEditorStyles } from '../../packages/element/scripts/minify-styles.mjs';
 
 export default defineConfig({
   plugins: [{
     name: 'minify-editor-styles',
     apply: 'build',
-    load(id) { return id === editorStylesPath ? minifiedEditorStyles() : null; },
+    load(id) { return stylePaths.includes(id) ? minifiedEditorStyles(id) : null; },
   }],
   resolve: {
     conditions: ['nobita-source'],

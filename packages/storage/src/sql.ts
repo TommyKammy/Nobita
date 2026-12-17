@@ -81,7 +81,7 @@ const CREATE = `INSERT INTO nobita_docs
 
 const UPDATE = `UPDATE nobita_docs
    SET title = ?, doc = ?, version = version + 1, updated_at =
-     CASE WHEN title <> ?1 OR json_extract(doc, '$.blocks') <> json_extract(?2, '$.blocks')
+     CASE WHEN title <> ?1 OR json_extract(doc, '$.blocks') IS NOT json_extract(?2, '$.blocks')
           THEN ? ELSE updated_at END
  WHERE workspace_id = ? AND id = ? AND version = ?`;
 
@@ -93,7 +93,7 @@ const UPSERT = `INSERT INTO nobita_docs
     doc = excluded.doc,
     version = nobita_docs.version + 1,
     updated_at = CASE WHEN title <> excluded.title
-      OR json_extract(doc, '$.blocks') <> json_extract(excluded.doc, '$.blocks')
+      OR json_extract(doc, '$.blocks') IS NOT json_extract(excluded.doc, '$.blocks')
       THEN excluded.updated_at ELSE updated_at END`;
 
 /**

@@ -1,10 +1,13 @@
 import {
   duplicateBlockTree,
   flattenBlocks,
+  normalizeRuns,
+  removeBlocks,
   runsLength,
   sliceRuns,
+  updateBlock,
 } from '@nobita/core';
-import type { Block, EditorSelection, Point } from '@nobita/core';
+import type { Block, Doc, EditorSelection, Point } from '@nobita/core';
 
 export interface BlockRange {
   flat: Block[];
@@ -26,6 +29,30 @@ export function blockRange(
   return a < b || (a === b && anchor.offset <= focus.offset)
     ? { flat, start: anchor, end: focus, startIndex: a, endIndex: b }
     : { flat, start: focus, end: anchor, startIndex: b, endIndex: a };
+}
+
+export function replaceBlockText(doc: Doc, blockId: string, runs: Block['text']): Doc {
+  return updateBlock(doc, blockId, block => block.text === runs ? block : { ...block, text: runs });
+}
+
+/** Delete one continuous range, retaining the trailing block’s descendants. */
+export function applyDeletion(doc: Doc, selection: EditorSelection): { doc: Doc; caret: Point | null } {
+  const range = blockRange(doc.blocks, selection);
+  if (!range) return { doc, caret: null };
+  const { flat, start, end, startIndex, endIndex } = range;
+  const startBlock = flat[startIndex]!;
+  const endBlock = flat[endIndex]!;
+  const text = normalizeRuns([
+    ...sliceRuns(startBlock.text, 0, start.offset),
+    ...sliceRuns(endBlock.text, end.offset, runsLength(endBlock.text)),
+  ]);
+  const caret = { blockId: start.blockId, offset: Math.min(start.offset, runsLength(text)) };
+  if (startIndex === endIndex) return { doc: replaceBlockText(doc, start.blockId, text), caret };
+  const next = updateBlock(doc, start.blockId, block => ({
+    ...block, text, children: [...block.children, ...endBlock.children],
+  }));
+  const removed = new Set(flat.slice(startIndex + 1, endIndex + 1).map(block => block.id));
+  return { doc: removeBlocks(next, removed).doc, caret };
 }
 
 /** Slice a selection into clipboard-ready blocks, keeping partial first/last runs. */

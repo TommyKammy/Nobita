@@ -99,8 +99,12 @@ export function publicApiFixture(host: HTMLElement): void {
   const card = createBlock(type, { props: { data } });
   const render: CustomBlockRenderer = block => JSON.stringify(block.props.data);
   editor.registerCustomBlock(type, render);
+  editor.registerCustomBlock(type, (block, readonly, signal) => {
+    signal.addEventListener('abort', () => {});
+    return readonly ? '' : block.id;
+  });
   const unregister = editor.registerSlashBlock({
-    id: 'insert-issue', label: 'Issue', keywords: ['ticket'], create: () => createBlock(type),
+    id: 'insert-issue', label: 'Issue', group: 'Tasks', keywords: ['ticket'], create: () => createBlock(type),
   } satisfies SlashBlockCommand);
   unregister();
   editor.setDoc(createDoc({ blocks: [card] }));

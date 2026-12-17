@@ -36,6 +36,21 @@ async function setup() {
 }
 
 describe('SqlDocumentStore', () => {
+  it.each([true, false])('dates a repair of missing blocks (conditional=%s)', async conditional => {
+    const { db, sql } = await setup();
+    try {
+      let clock = 0;
+      const store = new SqlDocumentStore(sql, { now: () => ++clock });
+      const original = doc('same title');
+      await store.save(original);
+      db.exec("UPDATE nobita_docs SET doc = json_remove(doc, '$.blocks')");
+      expect((await store.save(original, conditional ? { version: 1 } : {})).updatedAt).toBe(2);
+      expect((await store.save(original)).updatedAt).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+
   it('creates, loads and lists documents', async () => {
     const { db, sql } = await setup();
     let clock = 100;

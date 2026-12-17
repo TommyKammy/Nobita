@@ -99,6 +99,9 @@ app.innerHTML = `
         <button class="icon-btn" id="page-menu" aria-label="Page actions" title="Page actions">${icon.more}</button>
         <button class="share-btn" id="embed-btn" title="Embed this editor">${demoIcon.external}<span>Embed</span></button>
       </header>
+      <div id="recovery" role="alert" hidden>
+        Could not open local data. Edits will not be saved. <button>Download original</button>
+      </div>
       <div class="editor-scroll" id="editor-scroll">
         <div class="trash-banner" id="trash-banner" hidden>
           <span class="trash-banner-text">${icon.trash}<span>This page is in Trash.</span></span>
@@ -1075,10 +1078,13 @@ function openMoveMenu(id: string, anchor: PopupAnchor): void {
       action: () => movePageInTree(id, null),
     },
   ];
+  const path: string[] = [];
   for (const node of flat) {
+    path.length = node.depth;
+    path.push(node.title);
     if (!canReparentPage(inputs, id, node.id)) continue;
     items.push({
-      label: `${'  '.repeat(node.depth)}${node.title}`,
+      label: path.join(' / '),
       action: () => movePageInTree(id, node.id),
     });
   }
@@ -1679,19 +1685,24 @@ function initEvents(): void {
   });
 
   window.addEventListener('pagehide', () => { if (changedPages.size) persist(); });
+  // Read the shadow selection before the editor moves focus to its link input.
   window.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === 'k') {
-      const path = event.composedPath();
-      const insideEditor = path.includes(editorHost);
-      const selection = window.getSelection();
-      const hasSelection = selection !== null && !selection.isCollapsed;
-      if (insideEditor && hasSelection) return;
+      if (event.composedPath().includes(editorHost)) {
+        const selection = editor?.getSelection();
+        if (selection && (selection.anchor.blockId !== selection.focus.blockId ||
+          selection.anchor.offset !== selection.focus.offset)) return;
+      }
       event.preventDefault();
+      event.stopPropagation();
       openSearch();
-      return;
     }
-    if (mod && event.key.toLowerCase() === 'n') {
+  }, true);
+  window.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'n') {
       event.preventDefault();
       newPage(null);
       return;
@@ -1715,6 +1726,13 @@ async function start(): Promise<void> {
   const loaded = await loadState();
   state = loaded.state;
   saveFailed = !loaded.saved;
+  const { original } = loaded;
+  if (original !== undefined) {
+    const recovery = $('#recovery') as HTMLElement;
+    recovery.hidden = false;
+    recovery.querySelector('button')!.onclick = () =>
+      download('nobita-backup.json', original, 'application/json');
+  }
   if (!state.activeId) {
     state.activeId = firstActivePageId();
   }

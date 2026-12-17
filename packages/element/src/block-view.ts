@@ -44,14 +44,16 @@ export interface BlockRenderContext {
   number: number;
 }
 
-export type CustomBlockRenderer = (block: Readonly<Block>, readonly: boolean) => Node | string;
+export type CustomBlockRenderer = (block: Readonly<Block>, readonly: boolean, signal: AbortSignal) => Node | string;
 
 interface Renderers {
   table: typeof SimpleTableView;
   database: typeof DatabaseView;
 }
 
-export interface DeferredRenderers extends Partial<Renderers> {
+export interface DeferredRenderers {
+  table?: Renderers['table'] | undefined;
+  database?: Renderers['database'] | undefined;
   print(views: ReadonlyMap<string, BlockView>, enabled: boolean): void;
   load(kind: keyof Renderers, host: BlockHost, view: BlockView, printing: boolean, ready: () => void): {
     element: HTMLElement;
@@ -86,6 +88,7 @@ export class BlockView {
   #pageLabel: HTMLElement | null = null;
   #image: HTMLElement | null = null;
   #caption: HTMLElement | null = null;
+  #customEvents: AbortController | undefined;
   #database: DatabaseView | null = null;
   #table: SimpleTableView | null = null;
   // The constructor's first #buildContent initializes this along with every rebuild.
@@ -133,6 +136,8 @@ export class BlockView {
     this.block = block;
     this.#context = context;
 
+    if (block.props.collapsed && previous.props.collapsed && this.display.revealed.has(previous.props))
+      this.display.revealed.add(block.props);
     const rebuild = force || previous.type !== block.type;
     if (rebuild) {
       this.#buildContent(block);
@@ -196,16 +201,24 @@ export class BlockView {
     }
   }
 
+  #disposeCustom(): void {
+    this.#customEvents?.abort();
+    this.#customEvents = undefined;
+  }
+
   renderCustomBlock(): void {
     const block = this.block;
     if (!isCustomBlockType(block.type)) return;
+    this.#disposeCustom();
     const render = this.display.custom.get(block.type);
     const widget = el('div', 'nb-custom', block.type);
     widget.contentEditable = 'false';
     if (render) {
       try {
-        widget.replaceChildren(render(block, this.#host.readonly));
+        this.#customEvents = new AbortController();
+        widget.replaceChildren(render(block, this.#host.readonly, this.#customEvents.signal));
       } catch {
+        this.#disposeCustom();
         // Keep the type label when the host cannot render a newer payload.
       }
     }
@@ -223,6 +236,7 @@ export class BlockView {
   }
 
   #buildContent(block: Block): void {
+    this.#disposeCustom();
     this.deferredView?.dispose();
     this.deferredView = null;
     this.#database?.destroy();
@@ -679,6 +693,7 @@ export class BlockView {
   }
 
   destroy(evicted = false): void {
+    this.#disposeCustom();
     this.deferredView?.dispose();
     this.deferredView = null;
     if (evicted && this.#database) this.display.databases.set(this.id, this.#database.localState);

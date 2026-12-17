@@ -40,7 +40,7 @@ export async function startReply(people: MentionProvider) {
 
 Keep dynamic imports split in the host build and deploy every emitted chunk. Bundling into a single file, preloading the feature chunks, or importing the full entry eagerly can eliminate transfer savings. Common CSS, commands and document validation remain available from the start. Hosts that accept only a subset of blocks should keep their existing validation.
 
-Rendering the first table or database requests its view, including for existing documents, pasted HTML and newly inserted blocks. The block shows a loading status, then displays its latest data. A failed download leaves the block in the document with a **Retry** button. One successful retry restores all waiting blocks of that kind. The host can read and save the document throughout. Loading a view creates no history entry or change event. Call `destroy()` when unmounting, even while requests are pending.
+Rendering the first table or database requests its view and feature CSS in the same import, including for existing documents, pasted HTML and newly inserted blocks. The block shows a loading status, then displays its latest data. A failed download leaves the block in the document with a **Retry** button. One successful retry restores all waiting blocks of that kind. The host can read and save the document throughout. Loading a view creates no history entry or change event. Call `destroy()` when unmounting, even while requests are pending.
 
 Printing a document with unloaded, loading or failed table and database views uses a synchronous, read-only table of text values. It respects the saved database view's filters and visible columns. Images are represented by labels. Printing alone does not request the interactive views. After printing, the editor restores the viewport and any pending load or retry controls.
 
@@ -177,11 +177,17 @@ Filtering a stored image during display is silent and keeps the original documen
 
 `scrollToBlock(id)` mounts and reveals a nested or top-level block without moving the caret. Its boolean result indicates whether the editor found the block. After replacing a host-provided database snapshot, call `editor.refreshDatabases()` to refresh formula and relation views. `setRelationSync(callback)` replaces the external relation callback.
 
+In simple tables a paste at a text caret inserts plain text in the current cell. A rectangular selection accepts TSV across cells. Export quotes empty fields so trailing empty cells and rows survive a round trip.
+
+For relations, omit `pageId` to prefer a database in the current document. An explicit `pageId`, even the current page ID, delegates resolution and reverse-link synchronization to the host. The editor leaves local databases with matching IDs untouched.
+
 ### `<nobita-editor>`
 
 Attributes: `readonly`, `theme`, `placeholder`, `min-height`, `doc` (JSON string).
 
-Properties: `dictionary` (set before connection), `doc`, `value` (JSON), `markdown`, `editor`, `mentionProvider`, `pageProvider`,
+Set `virtualize` and `dictionary` before connection. A detached element exposes its last assigned or disconnected document through `doc`, JSON and Markdown getters. An empty placeholder suppresses the hint. Removing the attribute restores the default.
+
+Properties: `virtualize`, `dictionary`, `doc`, `value` (JSON), `markdown`, `editor`, `mentionProvider`, `pageProvider`,
 `uploadImage`, `sanitizeMediaUrl`, `onBlockedMediaUrl`, `onOpenPage`, `resolvePage`, `collaboration`, `databaseProvider`, `resolveDatabase`, `onRelationSync`.
 
 Methods: `focus()`, `undo()`, `redo()`, `getMarkdown()`, `getJSON()`,
@@ -216,12 +222,13 @@ editor.registerCustomBlock('custom:ticket', block => {
 });
 ```
 
-`registerCustomBlock(type, renderer)` registers or replaces a renderer on one editor. Each call refreshes matching mounted blocks. Renderers receive the current block and a boolean indicating read-only mode. Return a DOM node or a string (displayed as text). Treat the input as immutable. Host controls should respect read-only mode and submit edits through the document store. Pass `null` to remove the renderer. For a web component, access the editor through `element.editor` after it is ready.
+`registerCustomBlock(type, renderer)` registers or replaces a renderer on one editor. Each call refreshes matching mounted blocks. Renderers receive the current block, a boolean indicating read-only mode and an `AbortSignal` for this rendering. Existing two-argument callbacks can ignore the signal. Attach listeners with `{ signal }` or handle abort to release subscriptions on refresh, failed rendering, removal, virtual eviction or editor destruction. Return a DOM node or a string (displayed as text). Treat the input as immutable. Host controls should respect read-only mode and submit edits through the document store. Pass `null` to remove the renderer. For a web component, access the editor through `element.editor` after it is ready.
 
 Register a `SlashBlockCommand` on the same editor. Users can type `/案件` or `/ticket` and choose **案件カード**.
 
 ```ts
 const unregister = editor.registerSlashBlock({
+  group: 'Project tools', // Optional heading in the command menu.
   id: 'acme.insert-ticket',
   label: '案件カード',
   keywords: ['案件', 'ticket'],
@@ -294,7 +301,7 @@ Stable exports:
 - `NobitaEditorProps`
 - `NobitaReactHandle`
 
-The wrapper sets the media policy before the controlled document. Pass `sanitizeMediaUrl` and `onBlockedMediaUrl` as props. React 19 can also supply the initial `dictionary` property. The wrapper accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Call `ref.current?.refreshDatabases()` when an external snapshot changes. With a custom element, use `element.editor?.refreshDatabases()`.
+The wrapper sets the media policy before the controlled document. Pass `sanitizeMediaUrl` and `onBlockedMediaUrl` as props. React 19 can also supply the initial `dictionary` and `virtualize` properties. Remount the wrapper to change those settings. The wrapper uses the full editor. For on-demand views, mount the imperative lite entry in a host ref and call `destroy()` in the effect cleanup. The wrapper accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Call `ref.current?.refreshDatabases()` when an external snapshot changes. With a custom element, use `element.editor?.refreshDatabases()`.
 
 ## `@nobita/storage`
 

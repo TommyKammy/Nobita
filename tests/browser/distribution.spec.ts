@@ -84,7 +84,12 @@ test('production demo keeps a future workspace intact when editing the fallback'
       body: await readFile('apps/demo/dist/' + name),
     });
   });
+  await page.setViewportSize({ width: 375, height: 720 });
   await page.goto('http://demo.test/');
+  await expect(page.locator('#save-text')).toBeVisible();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download original' }).click();
+  expect(await readFile(await (await saved).path(), 'utf8')).toBe(original);
   const title = page.locator('.nb-title').first();
   await title.fill('Edited fallback');
   await expect(title).toHaveText('Edited fallback');
@@ -121,4 +126,23 @@ test('two cooperating tabs cannot both save the same Web Storage revision', asyn
   }
   const results = await writes;
   expect(results.sort()).toEqual(['DocumentConflictError', 'saved']);
+});
+test('React forwards both disabled and configured virtualization on mount', async ({ page }) => {
+  await consumer(page, `
+    import { createElement } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { NobitaEditor } from './packages/react/dist/index.js';
+    for (const virtualize of [false, { threshold: 80, overscanPx: 0 }]) {
+      const doc = JSON.stringify({ blocks: Array.from({ length: virtualize ? 180 : 320 },
+        (_, i) => ({ id: 'p' + i, type: 'paragraph', text: [{ text: 'row' }] })) });
+      createRoot(document.body.appendChild(document.createElement('div')))
+        .render(createElement(NobitaEditor, { doc, virtualize }));
+    }
+  `);
+  const hosts = page.locator('nobita-editor');
+  await expect(hosts.first().locator('.nb-text')).toHaveCount(320);
+  await hosts.last().scrollIntoViewIfNeeded();
+  await expect(hosts.last().locator('[data-block-id="p0"], [data-block-id="p179"]')).not.toHaveCount(2);
+  await expect.poll(() => hosts.last().locator('.nb-text').count()).toBeGreaterThan(1);
+  expect(await hosts.last().locator('.nb-text').count()).toBeLessThan(100);
 });

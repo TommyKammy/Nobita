@@ -7,13 +7,17 @@ import {
   type NobitaTheme,
   type PageProvider,
 } from './editor.js';
-import { parseDoc, type Doc, type EditorSelection, type PageInfo } from '@nobita/core';
+import { styles } from './styles.js';
+import { styleInstaller } from './install-styles.js';
+import { blocksToMarkdown, docToJSON, parseDoc, type Doc, type EditorSelection, type PageInfo } from '@nobita/core';
 import { DatabaseView } from './database-view.js';
 import { SimpleTableView } from './table-view.js';
 
+const installStyles = styleInstaller(styles);
+
 export class NobitaEditor extends EditorBase {
   constructor(host: HTMLElement, options: NobitaOptions = {}) {
-    super(host, options, { table: SimpleTableView, database: DatabaseView });
+    super(host, options, { table: SimpleTableView, database: DatabaseView }, installStyles);
   }
 }
 
@@ -37,12 +41,12 @@ export class NobitaEditorElement extends Base {
   static observedAttributes = ['readonly', 'theme', 'placeholder', 'min-height', 'doc'];
 
   #editor: NobitaEditor | null = null;
-  #pendingDoc: Doc | string | undefined;
   #lastDoc: Doc | null = null;
   #mentionProvider: MentionProvider | undefined;
   #pageProvider: PageProvider | undefined;
   #uploadImage: ImageUploadHandler | undefined;
   /** Set before connecting the element. */
+  virtualize?: NobitaOptions['virtualize'];
   dictionary?: NobitaOptions['dictionary'];
   databaseProvider?: NobitaOptions['databaseProvider'];
   resolveDatabase?: NobitaOptions['resolveDatabase'];
@@ -84,13 +88,14 @@ export class NobitaEditorElement extends Base {
       this.connectedMoveCallback();
       return;
     }
-    const doc = this.#pendingDoc ?? this.#lastDoc ?? this.getAttribute('doc') ?? undefined;
+    const doc = this.#lastDoc ?? this.getAttribute('doc') ?? undefined;
     this.#editor = new NobitaEditor(this, {
       ...(doc === undefined ? {} : { doc }),
+      ...(this.virtualize !== undefined && { virtualize: this.virtualize }),
       ...(this.dictionary && { dictionary: this.dictionary }),
       readonly: this.hasAttribute('readonly'),
       theme: (this.getAttribute('theme') as NobitaTheme | null) ?? 'light',
-      ...(this.getAttribute('placeholder')
+      ...(this.hasAttribute('placeholder')
         ? { placeholder: this.getAttribute('placeholder') as string }
         : {}),
       onChange: (nextDoc, meta) => {
@@ -134,7 +139,6 @@ export class NobitaEditorElement extends Base {
       resolvePage: pageId => this.#resolvePage?.(pageId) ?? null,
     });
     this.#applyMinHeight();
-    this.#pendingDoc = undefined;
     const editor = this.#editor;
     const ready = () => {
       if (editor === this.#editor) this.dispatchEvent(new CustomEvent('nobita-ready', { bubbles: true, composed: true }));
@@ -161,7 +165,7 @@ export class NobitaEditorElement extends Base {
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (!this.#editor) {
-      if (name === 'doc' && value) this.#pendingDoc = value;
+      if (name === 'doc' && value !== null) this.doc = value;
       return;
     }
     switch (name) {
@@ -172,7 +176,7 @@ export class NobitaEditorElement extends Base {
         this.#editor.setTheme((value as NobitaTheme | null) ?? 'light');
         break;
       case 'placeholder':
-        this.#editor.setPlaceholder(value ?? "Write something, or press '/' for commands");
+        this.#editor.setPlaceholder(value ?? undefined);
         break;
       case 'min-height':
         this.#applyMinHeight();
@@ -197,7 +201,7 @@ export class NobitaEditorElement extends Base {
     // Controlled hosts can pass the exact document from nobita-change back to us.
     if (this.#editor && value === this.#editor.doc) return;
     if (this.#editor) this.#editor.setDoc(value);
-    else this.#pendingDoc = typeof value === 'string' ? parseDoc(value) : value;
+    else this.#lastDoc = typeof value === 'string' ? parseDoc(value) : value;
   }
 
   get mentionProvider(): MentionProvider | undefined {
@@ -245,7 +249,7 @@ export class NobitaEditorElement extends Base {
   }
 
   get value(): string {
-    return this.#editor?.getJSON() ?? '';
+    return this.getJSON();
   }
 
   set value(json: string) {
@@ -253,7 +257,7 @@ export class NobitaEditorElement extends Base {
   }
 
   get markdown(): string {
-    return this.#editor?.getMarkdown() ?? '';
+    return this.getMarkdown();
   }
 
   override focus(options?: FocusOptions): void {
@@ -270,11 +274,15 @@ export class NobitaEditorElement extends Base {
   }
 
   getMarkdown(): string {
-    return this.#editor?.getMarkdown() ?? '';
+    if (this.#editor) return this.#editor.getMarkdown();
+    return this.#lastDoc ? blocksToMarkdown(this.#lastDoc, {
+      resolveDatabase: (id, page) => this.resolveDatabase?.(id, page),
+    }) : '';
   }
 
   getJSON(): string {
-    return this.#editor?.getJSON() ?? '';
+    const doc = this.doc;
+    return doc ? docToJSON(doc) : '';
   }
 
   insertPageLink(page: PageInfo, options: { afterBlockId?: string } = {}): string | null {
