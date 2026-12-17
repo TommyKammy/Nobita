@@ -45,7 +45,7 @@ import type {
   PageInfo,
 } from '@nobita/core';
 import { handleHistoryKey, nativeSelection, placeCaret } from './dom.js';
-import { beginWindowDrag, pointAnchor } from './floating.js';
+import { beginWindowDrag, pointAnchor, resizeKeys } from './floating.js';
 import { iconSpan } from './icons.js';
 import { parseTsv, tsvCell } from './tsv.js';
 import type { BlockHost } from './bridge.js';
@@ -109,6 +109,7 @@ export interface DatabaseHost {
   commit(data: DatabaseData, options?: { mergeKey?: string }): void;
   undo(): void;
   redo(): void;
+  leaveGrid(backwards: boolean): boolean;
   focusAfter(): void;
 }
 
@@ -137,7 +138,6 @@ export class DatabaseView {
   #syncedData: DatabaseData | null = null;
   #pendingFocus: { rowId: string; columnId: string; at: 'start' | 'end' } | null = null;
   #pendingBoardFocus: string | null = null;
-  #colElements: HTMLTableColElement[] = [];
   #titleInput: HTMLInputElement | null = null;
   #countElement: HTMLElement | null = null;
   #scrollElement: HTMLElement | null = null;
@@ -306,6 +306,9 @@ export class DatabaseView {
       views: () => this.#views(),
       columnStates: view => this.#columnStates(view),
       viewColumns: view => this.#viewColumns(view),
+      rowMoves: (id, anchor) => this.#rowMoves(id,
+        anchor instanceof HTMLElement ? anchor.closest<HTMLElement>('[data-group]')?.dataset.group : undefined
+      ),
       groupsFor: view => this.#groupsFor(view),
       commit: (next, options) => this.#host.commit(next, options),
       updateActiveView: patch => this.#updateActiveView(patch),
@@ -438,6 +441,7 @@ export class DatabaseView {
     const row = rows[0];
     const column = this.#visibleColumns(this.#activeView())[0];
     if (!row || !column) {
+      if (this.#readonly) return;
       if (this.#data.columns.length === 0) this.#addColumn();
       else this.#addRow();
       return;
@@ -448,7 +452,7 @@ export class DatabaseView {
   focusCell(rowId: string, columnId: string, at: 'start' | 'end' = 'end'): void {
     const nodes = this.#cells.get(cellKey(rowId, columnId))?.[0];
     if (!nodes) return;
-    const target = nodes.text ?? nodes.input ?? nodes.button ?? nodes.progress;
+    const target = this.#readonly ? nodes.td : nodes.text ?? nodes.input ?? nodes.button ?? nodes.progress;
     if (!target) return;
     target.focus();
     if (nodes.text) placeCaret(nodes.text, at);
@@ -927,7 +931,6 @@ export class DatabaseView {
     this.#selectedTds.clear();
     this.#activeTds.clear();
     this.#clearRange();
-    this.#colElements = [];
     this.#visibleKey = this.#visibleKeyFor(view);
     scroll.dataset.view = view.type;
     scroll.replaceChildren(
@@ -1281,7 +1284,7 @@ export class DatabaseView {
     for (const state of states) {
       const col = document.createElement('col');
       col.style.width = `${state.width}px`;
-      this.#colElements.push(col);
+      col.dataset.columnId = state.column.id;
       colgroup.append(col);
     }
     // Absorb leftover width so the 24px gutter and 40px add-column stay fixed.
@@ -1321,6 +1324,9 @@ export class DatabaseView {
       }
       const chevron = iconSpan('chevron', 'nb-db-colhead-chevron');
       button.append(chevron);
+      if (!this.#readonly) resizeKeys(button, '.nb-db-col-head', delta =>
+        this.#commitColumnWidth(column.id, state.width + delta)
+      );
       const resizer = el('span', 'nb-db-resizer');
       resizer.setAttribute('role', 'separator');
       resizer.setAttribute('aria-orientation', 'vertical');
@@ -1575,9 +1581,11 @@ export class DatabaseView {
 
   #startColumnResize(event: PointerEvent, column: DatabaseColumn): void {
     if (this.#readonly) return;
-    const index = this.#visibleColumns(this.#activeView()).findIndex(item => item.id === column.id);
-    const col = this.#colElements[index];
+    const col = (event.target as Element).closest('table')?.querySelector<HTMLTableColElement>(
+      'col[data-column-id="' + CSS.escape(column.id) + '"]'
+    );
     if (!col) return;
+    const original = col.style.width;
     event.preventDefault();
     event.stopPropagation();
     const startX = event.clientX;
@@ -1594,7 +1602,8 @@ export class DatabaseView {
         );
         col.style.width = `${width}px`;
       },
-      () => {
+      end => {
+        if (end.type === 'pointercancel') { col.style.width = original; return; }
         const width = Number.parseFloat(col.style.width);
         if (Number.isFinite(width)) this.#commitColumnWidth(column.id, width);
       }
@@ -1695,7 +1704,7 @@ export class DatabaseView {
         moved = true;
       },
       endEvent => {
-        if (!moved) return;
+        if (!moved || endEvent.type === 'pointercancel') return;
         this.#suppressClick = true;
         window.setTimeout(() => {
           this.#suppressClick = false;
@@ -1748,6 +1757,38 @@ export class DatabaseView {
       if (node instanceof HTMLTableRowElement) return node.dataset.rowId;
     }
     return undefined;
+  }
+
+  #rowMoves(id: string, key?: string) {
+    const view = this.#activeView();
+    const groups = view.groupBy ? this.#groupsFor(view) : [];
+    const source = groups.find(group => key === undefined
+      ? group.rows.some(row => row.id === id)
+      : group.key === key);
+    const rows = source?.rows ?? this.#rowsFor(view);
+    const index = rows.findIndex(row => row.id === id);
+    const moves = [];
+    const board = view.type === 'board';
+    if (index >= 0 && !databaseSorts(view).length) {
+      for (const delta of [-1, 1]) {
+        const target = rows[index + delta];
+        if (target) moves.push({
+          label: delta < 0 ? 'Move up' : 'Move down',
+          action: () => board && source
+            ? this.#board.moveCard(id, source.key, target.id, delta < 0, source.key)
+            : this.#moveRowTo(id, target.id, source?.key),
+        });
+      }
+    }
+    if (board && source) {
+      for (const group of groups) {
+        if (group !== source) moves.push({
+          label: '→ ' + (group.label || this.#host.t('No value')),
+          action: () => this.#board.moveCard(id, group.key, undefined, false, source.key),
+        });
+      }
+    }
+    return moves;
   }
 
   #moveRowTo(rowId: string, targetId: string, groupKey?: string): void {
@@ -2028,6 +2069,13 @@ export class DatabaseView {
     const cell = row.cells[column.id];
     const key = cellKey(row.id, column.id);
     const nodes: CellNodes = { td };
+    if (this.#readonly) {
+      td.tabIndex = 0;
+      td.onkeydown = event => {
+        if (event.key === 'Tab' && event.target === td)
+          this.#moveHorizontal(row.id, column.id, event.shiftKey ? -1 : 1, event);
+      };
+    }
 
     if (column.type === 'checkbox') {
       this.#createCheckboxCell(td, nodes, row, column, cell);
@@ -2730,17 +2778,13 @@ export class DatabaseView {
     return rows;
   }
 
-  #moveTab(rowId: string, columnId: string, backwards: boolean): void {
-    this.#moveHorizontal(rowId, columnId, backwards ? -1 : 1, true);
-  }
-
-  #moveVertical(rowId: string, columnId: string, direction: 1 | -1): void {
+  #moveVertical(rowId: string, columnId: string, direction: 1 | -1, insert = false): void {
     const rows = this.#rows();
     const index = rows.findIndex(row => row.id === rowId);
     if (index < 0) return;
     const next = rows[index + direction];
     if (!next) {
-      if (direction > 0 && !this.#readonly) this.#addRow(columnId);
+      if (insert && !this.#readonly) this.#addRow(columnId);
       return;
     }
     this.focusCell(next.id, columnId, direction > 0 ? 'start' : 'end');
@@ -2750,35 +2794,19 @@ export class DatabaseView {
     rowId: string,
     columnId: string,
     direction: 1 | -1,
-    addOnEnd = false
+    tab?: KeyboardEvent
   ): void {
     const rows = this.#rows();
-    const columns = this.#visibleColumns(this.#activeView());
-    const rowIndex = rows.findIndex(row => row.id === rowId);
-    const columnIndex = columns.findIndex(column => column.id === columnId);
-    if (rowIndex < 0 || columnIndex < 0) return;
-    let nextColumn = columnIndex + direction;
-    let nextRow = rowIndex;
-    if (nextColumn >= columns.length) {
-      nextColumn = 0;
-      nextRow += 1;
-    } else if (nextColumn < 0) {
-      nextColumn = columns.length - 1;
-      nextRow -= 1;
-    }
-    if (addOnEnd && nextRow >= rows.length) {
-      if (!this.#readonly) this.#addRow();
-      return;
-    }
-    const targetRow = rows[nextRow];
-    const targetColumn = columns[nextColumn];
-    if (targetRow && targetColumn) {
-      this.focusCell(
-        targetRow.id,
-        targetColumn.id,
-        addOnEnd || direction < 0 ? 'end' : 'start'
-      );
-    }
+    const columns = this.#visibleColumns();
+    const r = rows.findIndex(row => row.id === rowId);
+    const c = columns.findIndex(column => column.id === columnId);
+    if (r < 0 || c < 0) return;
+    const index = r * columns.length + c + direction;
+    const row = rows[Math.floor(index / columns.length)];
+    if (row) {
+      tab?.preventDefault();
+      this.focusCell(row.id, columns[index % columns.length]!.id, (tab || direction < 0) ? 'end' : 'start');
+    } else if (tab && this.#host.leaveGrid(direction < 0)) tab.preventDefault();
   }
 
   #onCellKeyDown(
@@ -2817,8 +2845,7 @@ export class DatabaseView {
     const activeNode =
       copies.find(copy => copy.td.contains(event.target as Node)) ?? copies[0];
     if (event.key === 'Tab') {
-      event.preventDefault();
-      this.#moveTab(rowId, columnId, event.shiftKey);
+      this.#moveHorizontal(rowId, columnId, event.shiftKey ? -1 : 1, event);
       return;
     }
     if (mod && event.key === 'Enter') {
@@ -2843,7 +2870,7 @@ export class DatabaseView {
         activeNode?.button?.click();
         return;
       }
-      this.#moveVertical(rowId, columnId, 1);
+      this.#moveVertical(rowId, columnId, 1, true);
       return;
     }
     if (event.key === 'Escape') {
@@ -2852,13 +2879,7 @@ export class DatabaseView {
       this.#host.focusAfter();
       return;
     }
-    if (
-      kind === 'text' ||
-      kind === 'select' ||
-      kind === 'checkbox' ||
-      kind === 'progress' ||
-      kind === 'image'
-    ) {
+    if (kind !== 'date' && kind !== 'number') {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const dir = event.key === 'ArrowDown' ? 1 : -1;
         if (
@@ -3144,6 +3165,7 @@ export class DatabaseView {
     const source = visibleRows[sourceRowIndex];
     if (!source) return;
     const groupKey = active.groupKey;
+    const previous = this.#range;
     let moved = false;
     beginWindowDrag(
       this.#contentEvents.signal,
@@ -3168,8 +3190,13 @@ export class DatabaseView {
         };
         this.#renderRange();
       },
-      () => {
+      end => {
         if (!moved) return;
+        if (end.type === 'pointercancel') {
+          this.#range = previous;
+          this.#renderRange();
+          return;
+        }
         const current = this.#rangeBounds();
         if (!current) return;
         const sourceCell = source.cells[column.id];

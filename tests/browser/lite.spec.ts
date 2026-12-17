@@ -261,3 +261,17 @@ test('the full entry still registers and renders both views synchronously', asyn
   await expect(page.locator('.nb-db')).toContainText('Example row');
   expect(requests).toEqual(initial);
 });
+
+for (const kind of ['table', 'database'] as const) {
+  test('retry replaces all waiting ' + kind + ' placeholders', async ({ page }) => {
+    const { modules } = await open(page);
+    await page.route('**/' + modules[kind + '-view'], route => route.abort(), { times: 1 });
+    const block = kind === 'table' ? table() : database;
+    await setBlocks(page, block, { ...block, id: 'second' });
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(retry).toHaveCount(2);
+    await retry.first().click();
+    await expect(page.locator(kind === 'table' ? '.nb-table-cell' : '.nb-db-rich-text')).toHaveCount(2);
+    await expect(retry).toHaveCount(0);
+  });
+}

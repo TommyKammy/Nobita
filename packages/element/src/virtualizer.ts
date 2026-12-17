@@ -21,7 +21,7 @@ export function windowLayout(
   return layout;
 }
 
-function scrollParent(body: HTMLElement): HTMLElement | Window {
+function scrollParent(body: HTMLElement, observer: ResizeObserver): HTMLElement | Window {
   for (
     let node: Node | null = body.parentNode;
     node;
@@ -32,8 +32,10 @@ function scrollParent(body: HTMLElement): HTMLElement | Window {
       node !== document.documentElement &&
       node instanceof HTMLElement &&
       /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)
-    )
-      return node;
+    ) {
+      observer.observe(node);
+      if (node.scrollHeight > node.clientHeight) return node;
+    }
   }
   return window;
 }
@@ -69,7 +71,11 @@ function sameLayoutOnEdit(previous: readonly Block[], next: readonly Block[], to
 
 export class Virtualizer {
   #parent: HTMLElement | Window = window;
-  #awaitingAttachment;
+  // Ancestors and blocks have different lifetimes when the host moves between panels.
+  #containers = new ResizeObserver(() => {
+    if (scrollParent(this.body, this.#containers) !== this.#parent) this.rebindParent();
+    this.#schedule();
+  });
   #observer;
   #heights = new Map<string, number>();
   #pending = new Map<string, number>();
@@ -89,18 +95,9 @@ export class Virtualizer {
     private overscan: number,
     private refresh: () => void
   ) {
-    this.#awaitingAttachment = !body.isConnected;
     window.addEventListener('resize', this.#schedule);
     this.#observer = new ResizeObserver((entries) => {
-      if (this.#awaitingAttachment && body.isConnected) {
-        this.#awaitingAttachment = false;
-        this.rebindParent();
-      }
       for (const entry of entries) {
-        if (entry.target === this.#parent) {
-          this.#schedule();
-          continue;
-        }
         const el = entry.target as HTMLElement;
         const style = getComputedStyle(el);
         const height =
@@ -119,10 +116,10 @@ export class Virtualizer {
   }
   rebindParent() {
     this.#parent.removeEventListener('scroll', this.#schedule);
-    if (this.#parent instanceof HTMLElement) this.#observer.unobserve(this.#parent);
-    this.#parent = scrollParent(this.body);
+    this.#containers.disconnect();
+    this.#parent = scrollParent(this.body, this.#containers);
     this.#parent.addEventListener('scroll', this.#schedule, { passive: true });
-    if (this.#parent instanceof HTMLElement) this.#observer.observe(this.#parent);
+    this.#containers.observe(this.body);
     this.#schedule();
   }
   anchor(views: Iterable<{ element: HTMLElement }>) {
@@ -158,6 +155,7 @@ export class Virtualizer {
     this.#observer.unobserve(el);
   }
   destroy() {
+    this.#containers.disconnect();
     this.#observer.disconnect();
     this.#parent.removeEventListener('scroll', this.#schedule);
     window.removeEventListener('resize', this.#schedule);

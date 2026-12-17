@@ -33,7 +33,7 @@ export interface NobitaReactHandle {
   redo(): boolean;
 }
 
-export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync'> {
+export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
   doc?: Doc | string;
   readonly?: boolean;
   theme?: NobitaTheme;
@@ -62,6 +62,14 @@ export const NobitaEditor = forwardRef<NobitaReactHandle, NobitaEditorProps>(
     useLayoutEffect(() => {
       defineNobitaEditor();
     }, []);
+
+    // Apply policy before the document, including the first controlled render.
+    useLayoutEffect(() => {
+      const element = hostRef.current;
+      if (!element) return;
+      element.onBlockedMediaUrl = props.onBlockedMediaUrl;
+      element.sanitizeMediaUrl = props.sanitizeMediaUrl;
+    }, [props.onBlockedMediaUrl, props.sanitizeMediaUrl]);
 
     useLayoutEffect(() => {
       const element = hostRef.current;
@@ -181,6 +189,7 @@ export const NobitaEditor = forwardRef<NobitaReactHandle, NobitaEditorProps>(
 
     return createElement('nobita-editor', {
       ref: hostRef,
+      ...(props.dictionary && { dictionary: props.dictionary }),
       ...(props.className ? { class: props.className } : {}),
       ...(props.placeholder ? { placeholder: props.placeholder } : {}),
       style,

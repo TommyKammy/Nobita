@@ -40,6 +40,7 @@ import { DatabaseRichTextController } from './database-rich-text.js';
 import { handleHistoryKey, nativeSelection, placeCaret } from './dom.js';
 import {
   beginWindowDrag,
+  resizeKeys,
   openAnchoredPopover,
   pointAnchor,
   type FloatingAnchor,
@@ -55,6 +56,7 @@ export interface TableHost {
   commit(data: TableData, options?: { mergeKey?: string }): void;
   undo(): void;
   redo(): void;
+  leaveGrid(backwards: boolean): boolean;
   focusAfterHistory(): void;
 }
 
@@ -319,6 +321,7 @@ export class SimpleTableView {
         }
         const cell = el('div', 'nb-table-cell');
         cell.contentEditable = this.#readonly ? 'false' : 'true';
+        cell.tabIndex = rowIndex || columnIndex ? -1 : 0;
         cell.spellcheck = false;
         cell.dataset.rowId = row.id;
         cell.dataset.columnId = column.id;
@@ -351,6 +354,10 @@ export class SimpleTableView {
           handle.dataset.visible = 'false';
           handle.dataset.active = 'false';
           handle.append(dots(vertical));
+          if (!vertical) resizeKeys(handle, '.nb-table-column-handle', delta => {
+            const width = this.#data.columns[index]?.width ?? DEFAULT_COLUMN_WIDTH;
+            this.#host.commit(setTableColumnWidth(this.#data, id, width + delta));
+          });
           if ((vertical ? td.rowSpan : td.colSpan) > 1) {
             const align = () => {
               const track = vertical ? body.rows[index] : this.#colElements[index];
@@ -1308,6 +1315,7 @@ export class SimpleTableView {
 
   #onCellKeyDown(event: KeyboardEvent, rowId: string, columnId: string): void {
     if (this.#richText.isComposingKey(event, event.target as HTMLElement | null)) return;
+    if (this.#readonly && event.key !== 'Tab') return;
     const formatTag = shortcutTag(event);
     if (formatTag && !this.#readonly) {
       event.preventDefault();
@@ -1351,18 +1359,22 @@ export class SimpleTableView {
       const direction = event.shiftKey ? -1 : 1;
       const width = this.#data.columns.length;
       let index = r * width + c + direction;
-      if (index < 0) return;
-      event.preventDefault();
+
       while (index >= 0 && index < this.#data.rows.length * width) {
         const row = this.#data.rows[Math.floor(index / width)]!;
         const col = this.#data.columns[index % width]!;
         if (this.#cells.has(cellKey(row.id, col.id))) {
+          event.preventDefault();
           this.focusCell(row.id, col.id, 'start');
           return;
         }
         index += direction;
       }
-      this.#colHandles.get(this.#data.columns[0]!.id)?.focus();
+      if (this.#host.leaveGrid(event.shiftKey)) event.preventDefault();
+      else if (!event.shiftKey && !this.#readonly) {
+        event.preventDefault();
+        this.#colHandles.get(this.#data.columns[0]!.id)?.focus();
+      }
       return;
     }
     if (event.key.startsWith('Arrow') && !mod) {

@@ -36,22 +36,16 @@ export function selectionBlocks(
   const range = blockRange(blocks, selection);
   if (!range) return [];
   const { flat, start, end, startIndex, endIndex } = range;
-  const partial = (block: Block, from: number, to: number): Block => {
-    const copy = duplicateBlockTree(block);
-    return { ...copy, text: sliceRuns(block.text, from, to), children: [] };
+  const selected = new Set(flat.slice(startIndex, endIndex + 1));
+  // Parents precede descendants. Consume each selected subtree once, skipping unrelated branches.
+  const visit = (block: Block): Block => {
+    selected.delete(block);
+    const children = block.children.filter(child => selected.has(child)).map(visit);
+    const from = block.id === start.blockId ? start.offset : 0;
+    const to = block.id === end.blockId ? end.offset : runsLength(block.text);
+    return { ...block, text: sliceRuns(block.text, from, to), children };
   };
-  if (startIndex === endIndex) {
-    const block = flat[startIndex];
-    return block ? [partial(block, start.offset, end.offset)] : [];
-  }
-  const out: Block[] = [];
-  const first = flat[startIndex];
-  if (first) out.push(partial(first, start.offset, runsLength(first.text)));
-  for (let index = startIndex + 1; index < endIndex; index += 1) {
-    const block = flat[index];
-    if (block) out.push(duplicateBlockTree(block));
-  }
-  const last = flat[endIndex];
-  if (last) out.push(partial(last, 0, end.offset));
-  return out;
+  const result: Block[] = [];
+  for (const block of selected) result.push(duplicateBlockTree(visit(block)));
+  return result;
 }

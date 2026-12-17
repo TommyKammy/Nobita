@@ -1,3 +1,19 @@
+import { imeKey } from './dom.js';
+
+/** Existing header buttons remain the keyboard target, including after a grid rebuild. */
+export function resizeKeys(button: HTMLElement, selector: string, change: (delta: number) => void): void {
+  button.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
+  button.addEventListener('keydown', event => {
+    if (!event.altKey || imeKey(event) || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const root = button.getRootNode() as ShadowRoot;
+    const index = Array.from(root.querySelectorAll(selector)).indexOf(button);
+    change(event.key === 'ArrowRight' ? 10 : -10);
+    root.querySelectorAll<HTMLElement>(selector)[index]?.focus();
+  });
+}
+
 export interface FloatingAnchor {
   left: number;
   right: number;
@@ -124,7 +140,7 @@ export function dismissFloating(options: DismissFloatingOptions): () => void {
 
   if (options.escape !== false) {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || imeKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
       options.onDismiss();

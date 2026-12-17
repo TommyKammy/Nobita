@@ -32,7 +32,7 @@ function artifacts() {
   const entries = [
     { name: 'core', path: 'packages/core/dist/index.js' },
     { name: 'element', path: 'packages/element/dist/nobita.js' },
-    { name: 'collaboration', path: 'packages/element/dist/collaboration.js' },
+    { name: 'collaboration', path: 'packages/element/dist/nobita.collaboration.js' },
     { name: 'global', path: 'packages/element/dist/nobita.global.js' },
   ];
   const assets = join(root, 'apps/demo/dist/assets');

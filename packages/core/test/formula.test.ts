@@ -11,6 +11,9 @@ import type { DatabaseData } from '../src/types.js';
 
 const now = Date.UTC(2025, 0, 2);
 it.each([
+  ['avg("  ", null, "", 10)', 10],
+  ['sum(" ", null)', 0],
+  ['avg(" ", null)', null],
   ['1+2*3==7 && !(3<=2) ? 8%3 : 0', 2],
   ['if(or(false,not(true)),1/0,and(true,empty("")))', true],
   [
@@ -36,6 +39,9 @@ it.each([
 });
 
 it.each([
+  ['1e999', '#TYPE'],
+  ['join("a","b",",")', '#TYPE'],
+  ['join("abc",",")', '#TYPE'],
   ['1 +', '#SYNTAX'],
   ['1 / 0', '#DIV0'],
   ['toNumber("bad")', '#TYPE'],

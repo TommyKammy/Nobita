@@ -152,7 +152,7 @@ adapter.destroy();
 
 For Automerge, construct the first `AutomergeCollaborationAdapter` with a Nobita document. Pass its `save()` bytes to the constructor on another client. Deliver subsequent snapshots to `receive(bytes)` to merge offline edits. Both adapters support local Undo/Redo. Connecting and disconnecting start a fresh editor history. While connected, replacing the current document with the same document ID synchronizes the replacement. Disconnect before opening a different document ID.
 
-The editor options, custom element, and React wrapper accept a `collaboration` property. Await `editor.collaborationReady` before issuing programmatic edits after a property change. For standalone deployments, serve `dist/collaboration.js` alongside `nobita.js` or `nobita.global.js`. Collaboration loads this module on demand.
+The editor options, custom element, and React wrapper accept a `collaboration` property. Await `editor.collaborationReady` before issuing programmatic edits after a property change. For standalone deployments, serve `dist/nobita.collaboration.js` alongside `nobita.js` or `nobita.global.js`. Collaboration loads this module on demand.
 
 For remote selections, pass `awarenessPresence(awareness, user)` to the Yjs adapter or provide a presence channel with `publish`, `subscribe`, and an optional local `user` to either adapter. The host owns the adapter and can reuse it after detaching the editor.
 
@@ -224,6 +224,8 @@ A **Relation** property links rows by ID. Select the target database in the prop
 
 A **Formula** property computes a read-only value for each row. Click a formula cell to edit its expression. For example, `sum(pluck(prop("Tasks"), "Hours"))` totals hours from linked tasks. The editor saves column IDs so renaming either property preserves the formula. Sorting, filtering, searching, statistics and exports use calculated values. The document stores the expression and row links.
 
+Use `join(array, separator)` with exactly two arguments. Other forms and non-finite numeric literals return `#TYPE`. The aggregates `sum`, `min`, `max` and `avg` ignore nulls, empty strings and whitespace-only strings. If no values remain, `sum` returns zero and the others return null.
+
 For targets outside the document, provide `databaseProvider(query)` for discovery and `resolveDatabase(databaseId, pageId)` for synchronous lookup. Replace the resolved snapshot and call `editor.refreshDatabases()` when it changes. Use `onRelationSync(change)` to apply paired link changes in the target document.
 
 ```json
@@ -269,7 +271,7 @@ For targets outside the document, provide `databaseProvider(query)` for discover
             { "id": "c1", "width": 200 },
             { "id": "c2", "width": 130 },
             { "id": "c3", "width": 120 },
-            { "id": "c4", "width": 86, "stat": "checked" }
+            { "id": "c4", "width": 100, "stat": "count" }
           ],
           "sorts": [{ "columnId": "c3", "direction": "asc" }]
         },
@@ -524,11 +526,11 @@ pnpm bench --strict
 
 ## Performance
 
-Measured locally on `e9458f0` in headless Chromium with the production bundle and a 1440 × 1000 viewport. Initial render measures setting the document and rendering its viewport (median of five runs). Documents below the default 300-block threshold render in full. [Benchmark script](scripts/benchmark.mjs)
+Measured locally on `e9458f0` in headless Chromium with the production bundle and a 1440 × 1000 viewport. The earlier measurement reused block IDs across five assignments and stopped when the setter returned. See [the current benchmark](docs/testing.md#performance-benchmark) for separate mount, replacement and layout timings. Documents below the default 300-block threshold render in full. [Benchmark script](scripts/benchmark.mjs)
 
 | Top-level blocks | 200 | 1,000 | 3,000 | 10,000 |
 | --- | ---: | ---: | ---: | ---: |
-| Initial render | 0.4 ms | 0.7 ms | 1.2 ms | 3.3 ms |
+| Repeated document assignment | 0.4 ms | 0.7 ms | 1.2 ms | 3.3 ms |
 
 Over 15 frames in the 10,000-block document, input took at most 2.5 ms and scrolling took at most 4.4 ms, with at most 86 top-level blocks mounted. Evaluating five formulas across 100 database rows took 0.30 ms (median of 15 evaluations).
 

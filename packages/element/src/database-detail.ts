@@ -14,7 +14,7 @@ import type {
   InlineRun,
   PageInfo,
 } from '@nobita/core';
-import { handleHistoryKey, placeCaret } from './dom.js';
+import { handleHistoryKey, imeKey, placeCaret } from './dom.js';
 import { iconSpan } from './icons.js';
 import { readRunsFromDom, renderInlineRuns } from './inline-dom.js';
 import {
@@ -241,6 +241,7 @@ export class DatabaseDetailController {
       if (event.target === backdrop) this.close();
     });
     backdrop.addEventListener('keydown', event => {
+      if (imeKey(event)) return;
       if (handleHistoryKey(event, redo => this.#ctx.history(redo), true)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -612,6 +613,7 @@ export class DatabaseDetailController {
         this.#ctx.richText.pasteIntoRichText(text, value);
       }, { signal: this.#detailEvents.signal });
       text.addEventListener('keydown', event => {
+        if (imeKey(event)) return;
         if (this.#ctx.richText.isComposingKey(event, text)) return;
         if (event.key === 'Enter') {
           event.preventDefault();

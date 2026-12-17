@@ -88,7 +88,12 @@ export default {
 
       const match = /^\/docs\/([^/]+)$/.exec(url.pathname);
       if (!match?.[1]) return json({ error: 'not found' }, 404, cors);
-      const id = decodeURIComponent(match[1]);
+      let id: string;
+      try {
+        id = decodeURIComponent(match[1]);
+      } catch {
+        return json({ error: 'invalid document id' }, 400, cors);
+      }
 
       if (request.method === 'GET') {
         const stored = await store.load(id);
@@ -124,8 +129,8 @@ async function putDocument(
     return json({ error: 'document too large' }, 413, cors);
   }
 
-  const raw = await request.text();
-  if (byteLength(raw) > MAX_DOC_BYTES) {
+  const raw = await readDocument(request);
+  if (raw === null) {
     return json({ error: 'document too large' }, 413, cors);
   }
 
@@ -139,6 +144,9 @@ async function putDocument(
     return json({ error: 'doc is required' }, 400, cors);
   }
 
+  if (Number(body.doc.version) > 1 || !validBlocks(body.doc.blocks)) {
+    return json({ error: 'unsupported document' }, 400, cors);
+  }
   const doc = parseDoc(body.doc);
   if (doc.id !== id) {
     return json({ error: 'document id mismatch' }, 400, cors);
@@ -170,10 +178,9 @@ async function putDocument(
 function parseIfMatch(value: string | null): number | undefined | null {
   if (value === null) return undefined;
   const trimmed = value.trim();
-  if (trimmed === '*') return undefined;
-  const normalized = trimmed.replace(/^W\//, '').replace(/^"|"$/g, '');
-  if (!/^\d+$/.test(normalized)) return null;
-  const version = Number(normalized);
+  const match = /^(?:"(\d+)"|(\d+))$/u.exec(trimmed);
+  if (!match) return null;
+  const version = Number(match[1] ?? match[2]);
   return Number.isSafeInteger(version) ? version : null;
 }
 
@@ -199,6 +206,7 @@ function corsHeaders(env: Env): Record<string, string> {
   if (!origin) return {};
   return {
     'access-control-allow-origin': origin,
+    'access-control-expose-headers': 'etag',
     'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
     'access-control-allow-headers': 'authorization, content-type, if-match',
     'access-control-max-age': '86400',
@@ -217,10 +225,38 @@ function json(
   });
 }
 
-function byteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
+async function readDocument(request: Request): Promise<string | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return text + decoder.decode();
+      bytes += chunk.value.byteLength;
+      if (bytes > MAX_DOC_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function validBlocks(blocks: unknown): boolean {
+  let remaining = 20_000;
+  function visit(items: unknown, depth: number): boolean {
+    if (!Array.isArray(items) || (items.length && depth > 64)) return false;
+    return items.every(item => --remaining >= 0 && isRecord(item) &&
+      (item.children === undefined || visit(item.children, depth + 1)));
+  }
+  return visit(blocks, 1);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

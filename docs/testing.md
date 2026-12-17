@@ -10,9 +10,9 @@ pnpm test
 `pnpm typecheck` includes:
 
 - package project builds and React/demo/D1 type checks
-- `pnpm typecheck:public-api`, which compiles the consumer fixture at `tests/public-api/public-api.ts`
+- `pnpm typecheck:public-api`, which builds the element package and checks `tests/public-api/public-api.ts` against emitted declarations without the source export condition
 
-`pnpm test` runs the core and storage suites, then the shared collaboration suite against the Yjs and Automerge adapters. On `e9458f0`, all 293 of those tests passed (165 core, 16 storage and 112 collaboration). The separate Playwright step passed 305 browser tests against the production bundle, bringing the local total to 598. [Test results](../README.md#testing)
+`pnpm test` runs the core and storage suites, the D1 Worker example against in-memory SQLite and the shared collaboration suite against the Yjs and Automerge adapters. On `e9458f0`, all 293 of those tests passed (165 core, 16 storage and 112 collaboration). The separate Playwright step passed 305 browser tests against the production bundle, bringing the local total to 598. [Test results](../README.md#testing)
 
 ## Lightweight editor bundles
 
@@ -22,18 +22,29 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 
 | Entry | Initial editor | First table | First database | All chunks |
 | --- | ---: | ---: | ---: | ---: |
-| `@nobita/element` | 121,443 | 0 | 0 | 124,988 |
-| `@nobita/element/lite` | 80,258 | 14,802 | 36,869 | 129,513 |
+| Full at `76e7f1e` | 121,443 | 0 | 0 | 124,988 |
+| Full after the changes | 123,459 | 0 | 0 | 125,496 |
+| Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
+| Lite after the changes | 80,458 | 14,909 | 37,250 | 128,681 |
 
 Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 81,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views, database popovers and database DOM helpers stay out of the initial lite download.
 
-Compared with `d8ea07e` on the same toolchain, the lite entry saves 5,055 bytes on startup and 1,212 bytes across all chunks. The shared button is independent of the database DOM helpers, and compiled ESM uses the same minified styles as the standalone builds. Loading a table or database first now fetches more deferred code. Including the initial editor, the first table costs 95,060 bytes (previously 96,258) and the first database 117,127 bytes (previously 118,340).
+The lite entry saves 34.8% on startup versus the full entry. Loading every chunk costs 2.5% more. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
 
 Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, printing offscreen and pending blocks, editing, recovery, undo during loading, destruction and coexistence with the full editor.
 
 ## Browser regression tests
 
-Playwright covers the public `<nobita-editor>` integration path:
+Build first for the distribution suite. It exercises the IIFE with the compiled Automerge adapter, the React wrapper, cross-tab Web Locks and the production demo. The optional smoke suite runs editing, deletion, menu and grid checks on Firefox and WebKit.
+
+```bash
+pnpm build
+NOBITA_TEST_BUNDLE=1 pnpm test:browser
+pnpm exec playwright install firefox webkit
+NOBITA_TEST_BUNDLE=1 pnpm exec playwright test --config playwright.smoke.config.ts
+```
+
+Playwright covers the public `<nobita-editor>` integration path.
 
 ```bash
 pnpm exec playwright install chromium  # once
@@ -81,7 +92,7 @@ pnpm build
 pnpm size
 ```
 
-The report measures raw bytes and level-9 gzip for the bundled core public entry, standalone editor ESM, global IIFE, on-demand `collaboration.js` and the demo’s main JavaScript asset. It builds the core measurement in memory from the compiled public entry. Baseline entries are stored in [size-baseline.json](../benchmarks/size-baseline.json).
+The report measures raw bytes and level-9 gzip for the bundled core public entry, standalone editor ESM, global IIFE, on-demand `nobita.collaboration.js` and the demo’s main JavaScript asset. It builds the core measurement in memory from the compiled public entry. Baseline entries are stored in [size-baseline.json](../benchmarks/size-baseline.json).
 
 On `e9458f0`, the local Node.js 22.23.5 build measured 114,636 B gzip for the standalone editor ESM and 132,463 B for the demo. The optional Japanese module measured 4,970 B gzip separately. To reproduce the locale measurement after building, run the following from the repository root. [All raw and gzip sizes](../README.md#performance)
 
@@ -106,16 +117,31 @@ pnpm bench
 pnpm bench:check
 ```
 
-The script starts or reuses the browser fixture. It measures the median of five `setDoc` calls plus initial rendering at each size. The larger fixtures use the default virtual window. Strict mode enforces these absolute limits and flags a slowdown greater than 50% where [perf-baseline.json](../benchmarks/perf-baseline.json) contains a reference value.
+The script primes the editor at each size, then measures the median of five same-ID `setDoc` calls, ending when the setter returns. The larger fixtures use the default virtual window. Strict mode enforces the absolute limits below and independently rejects a slowdown greater than 50%.
+
+GitHub Actions builds the reference revision from a separate archive with its own frozen lockfile on the same runner. Pull requests use the PR base SHA. Branch pushes use the default branch. A push to the default branch uses its tip before the push. A manual run on the default branch uses the first parent.
+
+Both production bundles run in separate pages of the same Chromium instance with the same fixture and input generator. Six rounds alternate which page goes first. Each side uses the median of its six round medians for both checks. A missing reference build or measurement fails the comparison. The absolute 10,000-block limit stays at 15 ms even on a slow runner.
+
+To reproduce the comparison locally, build the candidate and supply a Git revision available in the local checkout.
+
+```bash
+pnpm build
+bash scripts/bench-compare.sh origin/main
+```
+
+Standalone `pnpm bench` runs without a reference build use [perf-baseline.json](../benchmarks/perf-baseline.json) for local comparisons. GitHub Actions does not use those machine-specific timings.
 
 | Top-level blocks | 200 | 1,000 | 3,000 | 10,000 |
 | --- | ---: | ---: | ---: | ---: |
 | Measured median on `e9458f0` (local Chromium, production bundle) | 0.4 ms | 0.7 ms | 1.2 ms | 3.3 ms |
 | Maximum median | 2.6 ms | 10 ms | 12 ms | 15 ms |
 
-On the 10,000-block document the benchmark scrolls and inserts text at 15 positions. The maximum input or scroll work must stay at or below 16.6 ms and the mounted top-level block count must stay below 150. A separate 100-row, five-formula benchmark must have a median below 2 ms across 15 evaluations. `pnpm bench:check` and `pnpm bench --strict` run the same checks. `pnpm bench --write` records the initial-render medians. [Benchmark implementation](../scripts/benchmark.mjs)
+On the 10,000-block document the benchmark scrolls and inserts text at 15 positions. The maximum input or scroll work must stay at or below 16.6 ms and the mounted top-level block count must stay below 150. A separate 100-row, five-formula benchmark must have a median below 2 ms across 15 evaluations. `pnpm bench:check` and `pnpm bench --strict` run the same checks. `pnpm bench --write` records these same-ID medians. [Benchmark implementation](../scripts/benchmark.mjs)
 
-The same run measured 2.5 ms maximum input time, 4.4 ms maximum scroll time and 86 mounted blocks at peak. Formula evaluation took 0.30 ms (median of 15). [Measurement conditions and results](../README.md#performance)
+For Chrome, use `CHROME=1 NOBITA_TEST_BUNDLE=1 pnpm bench` after building. Set `BENCH_PORT` to isolate the fixture from other checkouts. The script also reports p50 and p95 across 15 samples for first connection, replacing the document with new IDs and updating one block while keeping IDs stable. Layout-inclusive measurements force a geometry read. These timings exclude network transfer and screen presentation. The [additional scenarios](../scripts/benchmark-scenarios.mjs) cover a 200-row database, nested blocks, range deletion, synchronous print preparation and local Yjs peer propagation. They have no pass/fail thresholds. With 15 observations the nearest-rank p95 is the maximum.
+
+The earlier run on `e9458f0` measured 2.5 ms maximum input time, 4.4 ms maximum scroll time and 86 mounted blocks at peak. Formula evaluation took 0.30 ms (median of 15). [Measurement conditions and results](../README.md#performance)
 
 ## CI
 

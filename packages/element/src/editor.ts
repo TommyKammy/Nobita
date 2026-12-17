@@ -91,6 +91,7 @@ import {
   closestElement,
   domPointToOffset,
   handleHistoryKey,
+  imeKey,
   isNodeInside,
   nativeSelection,
   offsetToDomPoint,
@@ -340,7 +341,7 @@ export class EditorBase implements BlockHost {
     this.#linkPopover.hide();
   };
   #isComposingKey = (event: KeyboardEvent): boolean =>
-    this.#composing || event.isComposing || event.keyCode === 229;
+    this.#composing || imeKey(event);
 
   #onWindowKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || this.#isComposingKey(event)) return;
@@ -352,6 +353,7 @@ export class EditorBase implements BlockHost {
       this.#linkPopover.element.parentNode !== null;
     if (!hadOverlay) return;
     if (this.#toolbar.isVisible) {
+      if (this.#toolbar.element.matches(':focus-within')) this.#restoreSelection(this.#lastSelection);
       const sel = this.#currentSelection();
       this.#toolbarDismissedKey = sel ? this.#selectionKey(sel) : null;
     }
@@ -767,7 +769,7 @@ export class EditorBase implements BlockHost {
   }
 
   blur(): void {
-    (document.activeElement as HTMLElement | null)?.blur();
+    (this.root.activeElement as HTMLElement | null)?.blur();
   }
 
   focusTitle(): void {
@@ -868,13 +870,13 @@ export class EditorBase implements BlockHost {
   }
 
   destroy(): void {
-    this.setCollaboration(null);
     if (this.#destroyed) return;
     this.#destroyed = true;
-    this.#virtual?.destroy();
-    this.#bodyEvents.abort();
     this.#unsubscribe();
     this.#unsubscribeSelection();
+    this.setCollaboration(null);
+    this.#virtual?.destroy();
+    this.#bodyEvents.abort();
     this.#menu.close(false);
     this.#mention = null;
     this.#pageLink = null;
@@ -918,6 +920,17 @@ export class EditorBase implements BlockHost {
     }
     if (event.isComposing) return;
     const type = event.inputType;
+    if (/^delete(Word|SoftLine|HardLine)/.test(type)) {
+      const range = event.getTargetRanges?.()[0];
+      const anchor = range && this.#pointForNode(range.startContainer, range.startOffset);
+      const focus = range && this.#pointForNode(range.endContainer, range.endOffset);
+      if (anchor && focus && anchor.blockId === blockId && focus.blockId === blockId && anchor.offset !== focus.offset) {
+        event.preventDefault();
+        const { doc, caret } = this.#applyDeletion(this.doc, { anchor, focus });
+        this.#commit(doc, caret && caretSelection(caret));
+        return;
+      }
+    }
     switch (type) {
       case 'insertText':
         event.preventDefault();
@@ -935,15 +948,12 @@ export class EditorBase implements BlockHost {
       case 'deleteWordBackward':
       case 'deleteSoftLineBackward':
       case 'deleteHardLineBackward':
-        event.preventDefault();
-        this.#deleteAtCaret(blockId, true);
-        return;
       case 'deleteContentForward':
       case 'deleteWordForward':
       case 'deleteSoftLineForward':
       case 'deleteHardLineForward':
         event.preventDefault();
-        this.#deleteAtCaret(blockId, false);
+        this.#deleteAtCaret(blockId, type.endsWith('Backward'), type);
         return;
       case 'formatBold':
         event.preventDefault();
@@ -997,6 +1007,16 @@ export class EditorBase implements BlockHost {
 
   keyDown(blockId: string, event: KeyboardEvent): void {
     const mod = event.metaKey || event.ctrlKey;
+    if (!this.#readonly && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      event.preventDefault();
+      this.openBlockMenu(blockId, this.#findView(blockId)!.element);
+      return;
+    }
+    if (event.altKey && event.key === 'F10' && this.#toolbar.isVisible) {
+      event.preventDefault();
+      this.#toolbar.element.querySelector('button')?.focus();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       this.#setBlockSelection([blockId], blockId, blockId);
@@ -1108,7 +1128,7 @@ export class EditorBase implements BlockHost {
       return;
     }
 
-    if (mod && event.key === 'Backspace') {
+    if (mod && event.key === 'Backspace' && !offset && selection && this.#isCollapsed(selection)) {
       event.preventDefault();
       this.#dedentToRoot(blockId);
       return;
@@ -1296,6 +1316,13 @@ export class EditorBase implements BlockHost {
     } else {
       this.#restoreSelection(this.store.selection, false);
     }
+  }
+
+  leaveGrid(blockId: string, backwards: boolean): boolean {
+    const target = this.#adjacentTextBlock(blockId, backwards ? -1 : 1);
+    if (!target) return false;
+    this.#focusBlock(target.id, backwards ? runsLength(target.text) : 0);
+    return true;
   }
 
   focusAfterBlock(blockId: string): void {
@@ -1519,6 +1546,13 @@ export class EditorBase implements BlockHost {
       'keydown',
       event => {
         if (this.#isComposingKey(event)) return;
+        if (event.target instanceof HTMLElement && event.target.matches('.nb-m-page')) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            this.openPage(event.target.dataset.pageId!);
+          }
+          return;
+        }
         if (event.key === 'Escape' && event.target instanceof Element && event.target.closest('.nb-page-link')) {
           const blockId = this.#blockIdFromTarget(event.target);
           if (blockId) {
@@ -1838,13 +1872,17 @@ export class EditorBase implements BlockHost {
 
   #bindTitle(): void {
     const title = this.#title;
-    title.addEventListener('input', () => {
+    const saveTitle = () => {
       if (this.#readonly) return;
       const value = (title.textContent ?? '').replace(/\r?\n/gu, ' ');
       this.store.update(doc => (doc.title === value ? doc : { ...doc, title: value }), {
         mergeKey: 'title',
         source: 'title',
       });
+    };
+    title.addEventListener('compositionend', saveTitle);
+    title.addEventListener('input', event => {
+      if (!(event as InputEvent).isComposing) saveTitle();
     });
     title.addEventListener('keydown', event => {
       if (this.#isComposingKey(event)) return;
@@ -2485,7 +2523,7 @@ export class EditorBase implements BlockHost {
     this.#focusBlock(block.id, 0);
   }
 
-  #deleteAtCaret(blockId: string, backward: boolean): void {
+  #deleteAtCaret(blockId: string, backward: boolean, type = 'deleteContent'): void {
     const selection = this.#currentSelection();
     if (selection && !this.#isCollapsed(selection)) {
       this.#deleteSelection();
@@ -2499,8 +2537,22 @@ export class EditorBase implements BlockHost {
     const index = backward ? point.offset - 1 : point.offset;
     if (index >= 0 && index < runsLength(block.text)) {
       const atomic = atomicRangeAt(block.text, index);
+      const text = plainText(block.text);
+      if (!atomic && !type.startsWith('deleteContent')) {
+        const part = backward ? text.slice(0, point.offset) : text.slice(point.offset);
+        const match = type.startsWith('deleteWord')
+          ? (backward ? /(?:[\p{L}\p{N}_]+|[^\p{L}\p{N}\s_]+)\s*$/u : /^\s*(?:[\p{L}\p{N}_]+|[^\p{L}\p{N}\s_]+)/u)
+          : (backward ? /[^\n]+$/u : /^[^\n]+/u);
+        const length = part.match(match)?.[0].length ?? 0;
+        if (length) {
+          const from = backward ? point.offset - length : point.offset;
+          const runs = deleteTextRange(block.text, from, from + length);
+          this.#commit(replaceBlockText(this.doc, blockId, runs), caretSelection({ blockId, offset: from }));
+          return;
+        }
+      }
       const grapheme = atomic ? undefined
-        : (graphemes ??= new Intl.Segmenter()).segment(plainText(block.text)).containing(index);
+        : (graphemes ??= new Intl.Segmenter()).segment(text).containing(index);
       const start = atomic?.start ?? grapheme!.index;
       const end = atomic?.end ?? start + grapheme!.segment.length;
       const runs = deleteTextRange(block.text, start, end);
@@ -2997,9 +3049,13 @@ export class EditorBase implements BlockHost {
   }
 
   #adjacentTextBlock(blockId: string, direction: -1 | 1): Block | null {
-    const blocks = flattenBlocks(this.store.doc.blocks).filter(isTextualBlock);
+    const blocks = this.#visibleBlocks();
     const index = blocks.findIndex(block => block.id === blockId);
-    return index < 0 ? null : blocks[index + direction] ?? null;
+    if (index >= 0) {
+      for (let i = index + direction; blocks[i]; i += direction)
+        if (isTextualBlock(blocks[i]!)) return blocks[i]!;
+    }
+    return null;
   }
 
   #sanitizeMediaBlocks(blocks: Block[]): Block[] {

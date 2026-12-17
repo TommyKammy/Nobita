@@ -15,6 +15,9 @@ export interface HttpDocumentStoreOptions {
   headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
   credentials?: RequestCredentials;
   fetch?: typeof fetch;
+  /** Send a strong quoted numeric entity tag instead of the legacy bare number. */
+  quotedIfMatch?: boolean;
+  timeoutMs?: number;
 }
 
 interface SummaryResponse {
@@ -36,12 +39,17 @@ export class HttpDocumentStore implements DocumentStore {
   #headers: HttpDocumentStoreOptions['headers'];
   #credentials: RequestCredentials | undefined;
   #fetch: typeof fetch;
+  #quoted: boolean;
 
   constructor(options: HttpDocumentStoreOptions) {
     this.#baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.#headers = options.headers;
     this.#credentials = options.credentials;
-    this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const timeout = options.timeoutMs;
+    this.#fetch = timeout === undefined ? fetcher : (input, init) =>
+      fetcher(input, { ...init, signal: AbortSignal.timeout(timeout) });
+    this.#quoted = !!options.quotedIfMatch;
   }
 
   async load(id: string): Promise<StoredDoc | null> {
@@ -63,6 +71,8 @@ export class HttpDocumentStore implements DocumentStore {
       throw new DocumentStoreError('The server returned an invalid document');
     }
     assertDoc(body.doc as unknown as Doc);
+    assertVersion(body.version);
+    if (body.doc.id !== id) throw new DocumentStoreError('Document id mismatch');
     return {
       doc: body.doc as unknown as Doc,
       version: body.version,
@@ -78,7 +88,7 @@ export class HttpDocumentStore implements DocumentStore {
     const headers = await this.#requestHeaders();
     headers.set('content-type', 'application/json');
     if (options.version !== undefined) {
-      headers.set('if-match', String(options.version));
+      headers.set('if-match', this.#quoted ? `"${options.version}"` : String(options.version));
     }
     const response = await this.#fetch(this.#url(doc.id), {
       method: 'PUT',
@@ -86,7 +96,7 @@ export class HttpDocumentStore implements DocumentStore {
       body: JSON.stringify({ doc }),
       ...(this.#credentials ? { credentials: this.#credentials } : {}),
     });
-    if (response.status === 409) {
+    if (response.status === 409 || response.status === 412) {
       throw new DocumentConflictError(options.version ?? 0);
     }
     if (!response.ok) throw await this.#error(response);
@@ -95,6 +105,7 @@ export class HttpDocumentStore implements DocumentStore {
     if (typeof body.version !== 'number') {
       throw new DocumentStoreError('The server did not return a version');
     }
+    assertVersion(body.version);
     return {
       id: doc.id,
       title: doc.title,

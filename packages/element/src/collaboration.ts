@@ -274,6 +274,7 @@ export function connect(
     capture
   );
   root.addEventListener('scroll', draw, capture);
+  window.addEventListener('scroll', draw, capture);
   window.addEventListener('resize', draw, { signal: events.signal });
   return () => {
     events.abort();

@@ -2,12 +2,13 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "customConditions": [],
     "paths": {
-      "@nobita/core": ["./packages/core/src/index.ts"],
-      "@nobita/element/lite": ["./packages/element/src/lite.ts"],
-      "@nobita/element/locales/ja": ["./packages/element/src/locales/ja.ts"],
-      "@nobita/element/table-of-contents": ["./packages/element/src/table-of-contents.ts"],
-      "@nobita/element": ["./packages/element/src/index.ts"]
+      "@nobita/core": ["./packages/core/dist/index.d.ts"],
+      "@nobita/element/lite": ["./packages/element/dist/lite.d.ts"],
+      "@nobita/element/locales/ja": ["./packages/element/dist/locales/ja.d.ts"],
+      "@nobita/element/table-of-contents": ["./packages/element/dist/table-of-contents.d.ts"],
+      "@nobita/element": ["./packages/element/dist/index.d.ts"]
     }
   },
   "include": [

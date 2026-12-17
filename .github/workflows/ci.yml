@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.9
@@ -20,3 +23,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: BENCH=1 NOBITA_TEST_BUNDLE=1 pnpm test:ci
+        env:
+          # Compare the PR merge result with its base, branch pushes with the
+          # default branch, and updates of the default branch with its old tip.
+          BENCH_BASE_REF: >-
+            ${{ github.event.pull_request.base.sha ||
+                (github.ref_name != github.event.repository.default_branch && format('refs/remotes/origin/{0}', github.event.repository.default_branch)) ||
+                github.event.before || 'HEAD^' }}

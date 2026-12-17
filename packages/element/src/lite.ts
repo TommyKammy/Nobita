@@ -56,7 +56,8 @@ function printBlock(block: Block, host: BlockHost): HTMLElement {
   return output;
 }
 
-// Only cache successful imports. The module loader coalesces concurrent requests.
+// Each live placeholder waits for the next successful import of its own kind.
+const waiting = { table: new Set<() => void>(), database: new Set<() => void>() };
 const renderers: DeferredRenderers = {
   print(views, enabled) {
     // Include nested and already-mounted views, even if their block didn't change.
@@ -73,6 +74,13 @@ const renderers: DeferredRenderers = {
     let started = false;
     const retry = el('button', '', t('Retry'));
     retry.type = 'button';
+    const mount = () => {
+      if (printing) return;
+      const focused = placeholder.matches(':focus-within');
+      ready();
+      if (focused) host.focusBlock(view.id);
+    };
+    waiting[kind].add(mount);
     const load = async () => {
       started = true;
       if (retry.matches(':focus')) placeholder.focus();
@@ -88,15 +96,13 @@ const renderers: DeferredRenderers = {
         status.append(' ', retry);
         return;
       }
-      if (printing) return;
-      const focused = placeholder.matches(':focus-within');
-      ready();
-      if (focused) host.focusBlock(view.id);
+      for (const show of waiting[kind]) show();
     };
     retry.addEventListener('click', load);
     if (!printing) void load();
     return {
       element: placeholder,
+      dispose: () => waiting[kind].delete(mount),
       print(enabled) {
         printing = enabled;
         if (enabled) {
