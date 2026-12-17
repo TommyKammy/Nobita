@@ -2,30 +2,32 @@ import {
   BOOLEAN_MARK_KEYS,
   isHighlightColor,
   isTextColor,
+  marksEqual,
   normalizeRuns,
   safeHref,
 } from '@nobita/core';
 import type { InlineMark, InlineRun, PageInfo } from '@nobita/core';
-import { childIndex } from './dom.js';
+import { isBlockElement, stripZeroWidth } from './dom.js';
+export { domPointToRunsOffset, runsOffsetToDomPoint } from './dom.js';
 
-function marksFromElement(element: Element, inherited: InlineMark | undefined): InlineMark | undefined {
-  let next: InlineMark | undefined = inherited ? { ...inherited } : undefined;
+export function marksFromElement(element: Element, inherited?: InlineMark): InlineMark | undefined {
+  const next: InlineMark = { ...inherited };
   const attr = element.getAttribute('data-mark');
   if (attr) {
     const tokens = new Set(attr.split(/\s+/u));
     for (const token of BOOLEAN_MARK_KEYS) {
       if (!tokens.has(token)) continue;
-      next = { ...(next ?? {}), [token]: true };
+      next[token] = true;
     }
   }
   const tag = element.tagName;
-  if (tag === 'STRONG' || tag === 'B') next = { ...(next ?? {}), bold: true };
-  if (tag === 'EM' || tag === 'I') next = { ...(next ?? {}), italic: true };
-  if (tag === 'U') next = { ...(next ?? {}), underline: true };
+  if (tag === 'STRONG' || tag === 'B') next.bold = true;
+  if (tag === 'EM' || tag === 'I') next.italic = true;
+  if (tag === 'U') next.underline = true;
   if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') {
-    next = { ...(next ?? {}), strike: true };
+    next.strike = true;
   }
-  if (tag === 'CODE') next = { ...(next ?? {}), code: true };
+  if (tag === 'CODE') next.code = true;
   const pageId =
     element.getAttribute('data-nb-page-id') ??
     element.getAttribute('data-page-id');
@@ -38,19 +40,16 @@ function marksFromElement(element: Element, inherited: InlineMark | undefined): 
     const pageIcon =
       element.getAttribute('data-nb-page-icon') ??
       element.getAttribute('data-page-icon');
-    next = {
-      ...(next ?? {}),
-      page: {
-        id: pageId,
-        title: pageTitle || 'Untitled page',
-        ...(pageIcon ? { icon: pageIcon } : {}),
-      },
+    next.page = {
+      id: pageId,
+      title: pageTitle || 'Untitled page',
+      ...(pageIcon ? { icon: pageIcon } : {}),
     };
   }
   const href = element.getAttribute('data-link') ?? element.getAttribute('href');
   if (href && !pageId) {
     const safe = safeHref(href);
-    if (safe) next = { ...(next ?? {}), link: safe };
+    if (safe) next.link = safe;
   }
   const mentionId =
     element.getAttribute('data-nb-mention-id') ??
@@ -62,240 +61,25 @@ function marksFromElement(element: Element, inherited: InlineMark | undefined): 
     element.getAttribute('data-nb-mention-kind') ??
     element.getAttribute('data-mention-kind');
   if (mentionId && mentionLabel) {
-    next = {
-      ...(next ?? {}),
-      mention: {
-        id: mentionId,
-        label: mentionLabel,
-        ...(mentionKind ? { kind: mentionKind } : {}),
-      },
+    next.mention = {
+      id: mentionId,
+      label: mentionLabel,
+      ...(mentionKind ? { kind: mentionKind } : {}),
     };
   }
   const highlight =
     element.getAttribute('data-highlight') ??
     element.getAttribute('data-nb-highlight');
   if (isHighlightColor(highlight)) {
-    next = { ...(next ?? {}), highlight };
+    next.highlight = highlight;
   }
   const color =
     element.getAttribute('data-text-color') ??
     element.getAttribute('data-nb-color');
   if (isTextColor(color)) {
-    next = { ...(next ?? {}), color };
+    next.color = color;
   }
-  return next;
-}
-
-const isBlockElement = (node: Node): boolean => {
-  if (node.nodeType !== Node.ELEMENT_NODE) return false;
-  const tag = (node as Element).tagName;
-  return tag === 'DIV' || tag === 'P' || tag === 'LI';
-};
-
-const stripZeroWidth = (text: string): string => text.replace(/\u200B|\uFEFF/gu, '');
-
-function rawOffsetForCleanOffset(raw: string, cleanOffset: number): number {
-  if (cleanOffset <= 0) return 0;
-  let seen = 0;
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i]!;
-    if (ch === '\u200B' || ch === '\uFEFF') continue;
-    seen += 1;
-    if (seen === cleanOffset) return i + 1;
-  }
-  return raw.length;
-}
-
-/**
- * Convert a DOM point inside `root` to an offset in the plain text produced by
- * `readRunsFromDom(root)`, accounting for block-generated newlines and stripped zero-width chars.
- */
-export function domPointToRunsOffset(
-  root: HTMLElement,
-  node: Node,
-  offset: number
-): number {
-  let total = 0;
-  let endsWithNewline = false;
-  let result = 0;
-  let found = false;
-
-  const addText = (text: string): void => {
-    const clean = stripZeroWidth(text);
-    if (!clean) return;
-    total += clean.length;
-    endsWithNewline = clean.endsWith('\n');
-  };
-
-  const addNewline = (): void => {
-    total += 1;
-    endsWithNewline = true;
-  };
-
-  const visit = (current: Node): void => {
-    if (found) return;
-    if (current.nodeType === Node.TEXT_NODE) {
-      const data = (current as Text).data;
-      if (current === node) {
-        const clamped = Math.max(0, Math.min(offset, data.length));
-        result = total + stripZeroWidth(data.slice(0, clamped)).length;
-        found = true;
-        return;
-      }
-      addText(data);
-      return;
-    }
-    if (current.nodeType !== Node.ELEMENT_NODE) return;
-    const element = current as Element;
-    const atomicLenAttr =
-      current !== root ? element.getAttribute('data-atomic-length') : null;
-    if (atomicLenAttr !== null) {
-      const len = Number(atomicLenAttr) || 0;
-      if (current === node || current.contains(node)) {
-        result = total + (offset > 0 ? len : 0);
-        found = true;
-        return;
-      }
-      total += len;
-      if (len > 0) endsWithNewline = false;
-      return;
-    }
-    if (element.tagName === 'BR') {
-      if (current === node) {
-        result = total;
-        found = true;
-        return;
-      }
-      addNewline();
-      return;
-    }
-    if (current !== root && isBlockElement(element) && total > 0 && !endsWithNewline) {
-      addNewline();
-    }
-    const isTarget = current === node;
-    let index = 0;
-    for (
-      let child = element.firstChild;
-      child && (!isTarget || index < offset);
-      child = child.nextSibling, index += 1
-    ) {
-      if (current === root && child.nodeName === 'BR' && child === root.lastChild) {
-        continue;
-      }
-      visit(child);
-      if (found) return;
-    }
-    if (isTarget) {
-      result = total;
-      found = true;
-    }
-  };
-
-  visit(root);
-  return found ? result : total;
-}
-
-/**
- * Convert an offset in `readRunsFromDom(root)` plain text back to a DOM point inside `root`.
- */
-export function runsOffsetToDomPoint(
-  root: HTMLElement,
-  offset: number
-): { node: Node; offset: number } {
-  const target = Math.max(0, offset);
-  let total = 0;
-  let endsWithNewline = false;
-  let lastText: Text | null = null;
-
-  const visit = (node: Node): { node: Node; offset: number } | null => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const textNode = node as Text;
-      const clean = stripZeroWidth(textNode.data);
-      const end = total + clean.length;
-      if (target <= end) {
-        const localClean = Math.max(0, target - total);
-        return {
-          node: textNode,
-          offset: rawOffsetForCleanOffset(textNode.data, localClean),
-        };
-      }
-      total = end;
-      if (clean.length > 0) endsWithNewline = clean.endsWith('\n');
-      lastText = textNode;
-      return null;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return null;
-    const element = node as Element;
-    if (element.tagName === 'BR') {
-      const parent = element.parentNode ?? root;
-      const index = childIndex(element as ChildNode);
-      if (target <= total) return { node: parent, offset: Math.max(0, index) };
-      if (target <= total + 1) return { node: parent, offset: Math.max(0, index + 1) };
-      total += 1;
-      endsWithNewline = true;
-      lastText = null;
-      return null;
-    }
-    if (
-      element !== root &&
-      element.getAttribute('contenteditable') === 'false'
-    ) {
-      const atomicLenAttr = element.getAttribute('data-atomic-length');
-      const length =
-        atomicLenAttr !== null
-          ? Number(atomicLenAttr) || 0
-          : domPointToRunsOffset(
-              element as HTMLElement,
-              element,
-              element.childNodes.length
-            );
-      const end = total + length;
-      const parent = element.parentNode ?? root;
-      const index = childIndex(element as ChildNode);
-      if (target <= total) return { node: parent, offset: Math.max(0, index) };
-      if (target <= end) return { node: parent, offset: Math.max(0, index + 1) };
-      total = end;
-      if (length > 0) endsWithNewline = false;
-      lastText = null;
-      return null;
-    }
-    if (element !== root && isBlockElement(element) && total > 0 && !endsWithNewline) {
-      if (target <= total) {
-        if (lastText) return { node: lastText, offset: lastText.data.length };
-        const parent = element.parentNode ?? root;
-        const index = childIndex(element as ChildNode);
-        return { node: parent, offset: Math.max(0, index) };
-      }
-      total += 1;
-      endsWithNewline = true;
-      lastText = null;
-    }
-    for (let child = element.firstChild; child; child = child.nextSibling) {
-      if (element === root && child.nodeName === 'BR' && child === root.lastChild) {
-        continue;
-      }
-      const point = visit(child);
-      if (point) return point;
-    }
-    if (
-      element !== root &&
-      isBlockElement(element) &&
-      target <= total &&
-      element.childNodes.length === 0
-    ) {
-      return { node: element, offset: 0 };
-    }
-    return null;
-  };
-
-  const point = visit(root);
-  if (point) return point;
-  const last = lastText as Text | null;
-  if (last) return { node: last, offset: last.data.length };
-  if (root.lastChild?.nodeName === 'BR' && target <= total) {
-    return { node: root, offset: Math.max(0, root.childNodes.length - 1) };
-  }
-  return { node: root, offset: root.childNodes.length };
+  return Object.keys(next).length ? next : undefined;
 }
 
 /**
@@ -319,21 +103,7 @@ export function readRunsFromDom(root: HTMLElement): InlineRun[] {
 
   const append = (text: string, marks: InlineMark | undefined): void => {
     if (!text) return;
-    const same =
-      (bufferMarks === undefined && marks === undefined) ||
-      (bufferMarks !== undefined &&
-        marks !== undefined &&
-        BOOLEAN_MARK_KEYS.every(key => Boolean(bufferMarks?.[key]) === Boolean(marks[key])) &&
-        bufferMarks.link === marks.link &&
-        bufferMarks.highlight === marks.highlight &&
-        bufferMarks.color === marks.color &&
-        bufferMarks.mention?.id === marks.mention?.id &&
-        bufferMarks.mention?.label === marks.mention?.label &&
-        bufferMarks.mention?.kind === marks.mention?.kind &&
-        bufferMarks.page?.id === marks.page?.id &&
-        bufferMarks.page?.title === marks.page?.title &&
-        bufferMarks.page?.icon === marks.page?.icon);
-    if (!same) {
+    if (bufferMarks !== marks && !marksEqual(bufferMarks, marks)) {
       flush();
       bufferMarks = marks;
     }
@@ -463,6 +233,7 @@ export function renderInlineRuns(
         span.dataset.modelText = run.text;
         span.textContent = displayTitle;
         span.title = displayTitle;
+        span.tabIndex = 0;
         span.setAttribute('role', 'link');
         span.setAttribute('aria-label', `Open page: ${displayTitle}`);
         span.contentEditable = 'false';

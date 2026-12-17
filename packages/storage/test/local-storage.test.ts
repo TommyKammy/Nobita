@@ -89,3 +89,16 @@ describe('LocalStorageDocumentStore', () => {
     expect(await store.list()).toHaveLength(0);
   });
 });
+it('does not overwrite a stored future schema even for an unconditional save', async () => {
+  const storage = new FakeStorage();
+  const store = new LocalStorageDocumentStore({ storage });
+  await store.save(doc('Newer'));
+  const key = storage.key(0)!;
+  const entry = JSON.parse(storage.getItem(key)!);
+  entry.doc.version = 2;
+  const original = JSON.stringify(entry);
+  storage.setItem(key, original);
+  await expect(store.load('doc-1')).rejects.toThrow();
+  await expect(store.save(doc('Older'))).rejects.toThrow();
+  expect(storage.getItem(key)).toBe(original);
+});

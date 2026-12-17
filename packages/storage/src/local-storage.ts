@@ -58,6 +58,16 @@ export class LocalStorageDocumentStore implements DocumentStore {
   }
 
   async save(doc: Doc, options: SaveDocumentOptions = {}): Promise<DocSummary> {
+    return this.#write(doc.id, () => this.#save(doc, options));
+  }
+
+  #write<T>(id: string, fn: () => T): Promise<T> {
+    // Serialize participating tabs. Other writers can bypass Web Locks.
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request(this.#key(id), fn) : Promise.resolve(fn());
+  }
+
+  #save(doc: Doc, options: SaveDocumentOptions): DocSummary {
     const entry = prepareEntry(
       doc,
       options,
@@ -90,10 +100,12 @@ export class LocalStorageDocumentStore implements DocumentStore {
   }
 
   async delete(id: string): Promise<boolean> {
-    const key = this.#key(id);
-    if (this.#storage.getItem(key) === null) return false;
-    this.#storage.removeItem(key);
-    return true;
+    return this.#write(id, () => {
+      const key = this.#key(id);
+      if (this.#storage.getItem(key) === null) return false;
+      this.#storage.removeItem(key);
+      return true;
+    });
   }
 
   #key(id: string): string {

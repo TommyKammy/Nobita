@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksToMarkdown, markdownToBlocks, parseInlineMarkdown } from '../src/markdown.js';
+import { inlineToMarkdown, blocksToMarkdown, markdownToBlocks, parseInlineMarkdown } from '../src/markdown.js';
 import { createBlock, createDoc } from '../src/doc.js';
 
 describe('inline markdown', () => {
@@ -161,5 +161,20 @@ describe('markdown serialization edge cases', () => {
     expect(output).toContain('#### Four');
     expect(output).toContain('##### Five');
     expect(output).toContain('###### Six');
+  });
+});
+describe('literal code round trips', () => {
+  it('keeps intraword underscores and punctuation inside code spans', () => {
+    expect(parseInlineMarkdown('a_b_c')).toEqual([{ text: 'a_b_c' }]);
+    for (const text of ['[a]*_b_~', 'a`b', '`wrapped`', 'a\\b', '  pad  ']) {
+      const runs = [{ text, marks: { code: true } }];
+      expect(parseInlineMarkdown(inlineToMarkdown(runs))).toEqual(runs);
+    }
+  });
+
+  it('uses a longer fence and preserves empty code lines', () => {
+    const text = 'a\n```\n\n\n\nb';
+    const doc = createDoc({ blocks: [createBlock('code', { text })] });
+    expect(markdownToBlocks(blocksToMarkdown(doc)).blocks[0]?.text).toEqual([{ text }]);
   });
 });

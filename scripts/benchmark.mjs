@@ -1,10 +1,12 @@
+import { measureScenarios } from './benchmark-scenarios.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 
 const root = process.cwd();
-const url = 'http://127.0.0.1:4174';
+const port = process.env.BENCH_PORT || '4174';
+const url = 'http://127.0.0.1:' + port;
 const baselinePath = join(root, 'benchmarks', 'perf-baseline.json');
 const strict = process.argv.includes('--strict');
 const write = process.argv.includes('--write');
@@ -26,7 +28,7 @@ let server = null;
 if (!(await reachable())) {
   server = spawn(
     'pnpm',
-    ['exec', 'vite', '--config', 'tests/browser/vite.config.ts'],
+    ['exec', 'vite', '--config', 'tests/browser/vite.config.ts', '--port', port],
     { cwd: root, stdio: 'inherit' }
   );
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -39,13 +41,20 @@ if (!(await reachable())) {
   }
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROME ? { channel: 'chrome' } : {});
+console.log(process.platform, process.arch, process.version, browser.version(), process.env.NOBITA_TEST_BUNDLE === '1' ? 'bundle' : 'source');
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 await page.goto(url);
 await page.waitForFunction(() => window.__ready === true);
 
 const result = {};
+function stats(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return [0.5, 0.95].map(q => sorted[Math.ceil(q * sorted.length) - 1].toFixed(2)).join('/');
+}
 for (const count of counts) {
+  // Prime once with the same IDs so the existing strict limits apply to updates only.
+  await page.evaluate(n => window.__benchSetSize(n), count);
   const values = [];
   for (let sample = 0; sample < samples; sample += 1) {
     values.push(
@@ -55,7 +64,7 @@ for (const count of counts) {
   values.sort((a, b) => a - b);
   result[count] = values[Math.floor(values.length / 2)] ?? 0;
   console.log(
-    `setDoc+render ${String(count).padStart(4)} blocks: ${result[count].toFixed(1)} ms (median of ${samples})`
+    `same-ID setDoc ${String(count).padStart(4)} blocks: ${result[count].toFixed(1)} ms (median of ${samples})`
   );
 }
 
@@ -101,6 +110,43 @@ const formulas = [];
 for (let i = 0; i < 15; i++) formulas.push(await page.evaluate(() => window.__benchFormulas()));
 const formulaMedian = formulas.sort((a,b) => a-b)[7];
 console.log(`100 rows × 5 formulas: ${formulaMedian.toFixed(2)} ms (median of 15 full evaluations)`);
+console.log('input, scroll p50/p95 ms', stats(interaction.input), stats(interaction.scroll));
+for (const n of [200, 10000]) {
+  const runs = await page.evaluate(count => {
+    const times = [];
+    const host = window.__host;
+    for (let i = 0; i < 15; i++) {
+      const doc = {
+        id: 'doc-' + i, version: 1, title: '',
+        blocks: Array.from({ length: count }, (_, j) => ({
+          id: i + '-' + j, type: 'paragraph', props: {}, children: [], text: [{text: 'Block ' + j}],
+        })),
+      };
+      const other = document.createElement('nobita-editor');
+      other.doc = doc;
+      let start = performance.now();
+      host.after(other);
+      other.getBoundingClientRect();
+      const mount = performance.now() - start;
+      other.remove();
+      host.getBoundingClientRect();
+      start = performance.now();
+      host.doc = doc;
+      const replace = performance.now() - start;
+      host.getBoundingClientRect();
+      const layout = performance.now() - start;
+      doc.blocks[0].text[0].text += ' updated';
+      start = performance.now();
+      host.doc = doc;
+      host.getBoundingClientRect();
+      times.push([mount, replace, layout, performance.now() - start]);
+    }
+    return times;
+  }, n);
+  console.log(n, 'blocks p50/p95 ms (mount+layout, fresh IDs, fresh+layout, update+layout)',
+    ...runs[0].map((_, i) => stats(runs.map(row => row[i]))));
+}
+await measureScenarios(page, stats);
 await browser.close();
 if (server) server.kill();
 

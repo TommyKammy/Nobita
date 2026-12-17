@@ -70,7 +70,9 @@ curl http://127.0.0.1:8787/docs/demo \
   -H 'authorization: Bearer dev-token'
 ```
 
-The `version: 1` inside `doc` identifies the document format. The separate storage version increments with each save. Send `If-Match: 0` to create a document, then pass the version returned by GET or PUT for the next update. A stale version returns `409`. Omitting the header requests an unconditional save.
+The `version: 1` inside `doc` identifies the document format. The separate storage version increments with each save. Send `If-Match: 0` to create a document, then pass the version returned by GET or PUT for the next update. A stale version returns `409`. Omitting the header requests an unconditional save. Quoted numeric tags are accepted too. Weak tags, wildcards and incomplete quotes return 400. GET and PUT return a strong numeric ETag. The configured CORS origin can read this header.
+
+The Worker counts bytes while reading, even without Content-Length. It rejects a document with more than 20,000 blocks, more than 64 levels of block children or a format version above 1. Invalid percent encoding in a document ID returns 400. The example compares a shared bearer token, checks length first and scans all equal-length characters. CORS limits which browser origins can read the response. Use application authentication and per-workspace authorization for deployment.
 
 To delete the example document, send `DELETE /docs/demo` with the same bearer token. A successful delete returns `204`, and a missing document returns `404`.
 

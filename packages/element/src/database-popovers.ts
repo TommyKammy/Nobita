@@ -1,3 +1,4 @@
+import { imeKey } from './dom.js';
 import type { Translate } from './dictionary.js';
 import {
   clearDatabaseColumnCells,
@@ -61,6 +62,7 @@ export interface DatabasePopoversContext {
   columnStates(view?: DatabaseViewConfig): ReturnType<typeof databaseViewColumnStates>;
   viewColumns(view?: DatabaseViewConfig): DatabaseViewColumn[];
   titleColumn(view?: DatabaseViewConfig): DatabaseColumn | undefined;
+  rowMoves(id: string, anchor: HTMLElement | FloatingAnchor): Array<{ label: string; action: () => void }>;
   groupsFor(view: DatabaseViewConfig): ReturnType<typeof groupedDatabaseRows>;
   commit(data: DatabaseData, options?: { mergeKey?: string }): void;
   updateActiveView(patch: Partial<DatabaseViewConfig>): void;
@@ -113,7 +115,7 @@ export class DatabasePopoversController {
       className: 'nb-db-popover',
       onDismiss: () => this.closePopover(),
       place: { align: 'start', side: 'below', gap: 6, margin: 10 },
-      dismiss: { pointerTarget: document, scroll: true, dismissOnInsideScroll: true },
+      dismiss: { pointerTarget: document, scroll: true, dismissOnInsideScroll: false },
     });
     this.#popoverCleanup = () => {
       cleanup();
@@ -427,6 +429,7 @@ export class DatabasePopoversController {
     });
     actions.append(apply);
     input.addEventListener('keydown', event => {
+      if (imeKey(event)) return;
       if (event.key !== 'Enter') return;
       event.preventDefault();
       apply.click();
@@ -1053,6 +1056,7 @@ export class DatabasePopoversController {
     };
 
     urlInput.addEventListener('keydown', event => {
+      if (imeKey(event)) return;
       if (event.key !== 'Enter') return;
       event.preventDefault();
       saveUrl();
@@ -1555,25 +1559,12 @@ export class DatabasePopoversController {
     }
 
     if (column.type === 'number') {
-      const commitFormat = (): void => {
-        const currentData = this.#ctx.getData();
-        const colData = {
-          ...(column.data ?? {}),
-          format: formatSelect.value,
-          ...decimalPatch(),
-        };
-        this.#ctx.commit({
-          ...currentData,
-          columns: currentData.columns.map(item =>
-            item.id === columnId ? { ...item, data: colData } : item
-          ),
-        });
-      };
-      formatSelect.addEventListener('change', commitFormat);
-      decimals.addEventListener('change', commitFormat);
+      formatSelect.addEventListener('change', apply);
+      decimals.addEventListener('change', apply);
     }
 
     nameInput.addEventListener('keydown', event => {
+      if (imeKey(event)) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         apply();
@@ -1593,6 +1584,7 @@ export class DatabasePopoversController {
     if (this.#ctx.getReadonly()) return;
     const actions = this.#openMenuPopover(anchor, 'Row', [
       { label: 'Open record', action: () => this.#ctx.openDetailPanel(rowId) },
+      ...this.#ctx.rowMoves(rowId, anchor),
       { label: 'Insert above', action: () => this.#ctx.insertRow(rowId, false) },
       { label: 'Insert below', action: () => this.#ctx.insertRow(rowId, true) },
       { label: 'Duplicate', action: () => this.#ctx.duplicateRow(rowId) },

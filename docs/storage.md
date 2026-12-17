@@ -74,7 +74,7 @@ async function persist() {
 }
 ```
 
-Each document is stored under `nobita:doc:<id>` as `{ doc, version, createdAt, updatedAt }`. The prefix is configurable. Web Storage checks the version and writes the entry in separate operations. Concurrent tabs can both read the same version before either writes. The SQL adapter enforces the version condition atomically.
+Each document is stored under `nobita:doc:<id>` as `{ doc, version, createdAt, updatedAt }`. The prefix is configurable. The adapter serializes saves and deletes by storage key through Web Locks where available. Clients without Web Locks and direct storage writes can still race. Use the SQL adapter for transactional version checks. A corrupt or future-version entry blocks a save to that key. Back up its original JSON before migration or recovery.
 
 ### SQLite and Cloudflare D1
 
@@ -144,7 +144,7 @@ const driver: SqlDriver = {
 };
 ```
 
-A versioned save is a single `INSERT ... ON CONFLICT DO NOTHING` (create) or `UPDATE ... WHERE version = ?` (update), using `driver.run()`. Zero changed rows cause `save()` to throw `DocumentConflictError`. Success returns the expected version plus one and the timestamp of that write. An unconditional save uses `driver.all()` for a single UPSERT with `RETURNING version, updated_at`, so even overlapping saves receive their own write metadata.
+Versioned creates and updates and unconditional upserts use `driver.all()` with `RETURNING version, created_at, updated_at`. No returned row on a conditional save raises `DocumentConflictError`. Each successful writer receives its own metadata.
 
 ## Cloudflare D1
 
@@ -168,6 +168,8 @@ The Worker exposes:
 | `DELETE` | `/docs/:id` | — | 204 or 404 |
 
 A successful GET of a document or PUT returns the version as a quoted ETag. On PUT, a stale version returns 409 and an invalid version header returns 400. An omitted header or `*` requests an unconditional save.
+
+`HttpDocumentStore` sends a bare revision by default. Set `quotedIfMatch: true` for strong numeric entity tags. HTTP 409 and 412 become `DocumentConflictError`. The client checks the returned document ID and storage revision. Set `timeoutMs` to apply an `AbortSignal.timeout` deadline to fetch and response consumption in compatible runtimes.
 
 The browser never connects to D1 directly. It sends an authenticated request to the Worker; the Worker binds `env.DB` and scopes every query with `workspace_id`.
 

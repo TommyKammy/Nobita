@@ -106,3 +106,35 @@ describe('HttpDocumentStore', () => {
     expect(seen).toEqual(['Bearer first', 'Bearer second']);
   });
 });
+it('rejects a mismatched id, invalid revision and unsupported document schema', async () => {
+  for (const data of [
+    { doc: doc('Other', 'other'), version: 1 },
+    { doc: doc('Invalid'), version: -1 },
+    { doc: { ...doc('Future'), version: 2 }, version: 1 },
+  ]) {
+    const store = new HttpDocumentStore({ baseUrl: '/', fetch: async () => json(data) });
+    await expect(store.load('doc-1')).rejects.toThrow();
+  }
+});
+
+it('supports quoted preconditions and HTTP 412 conflicts', async () => {
+  const store = new HttpDocumentStore({
+    baseUrl: '/', quotedIfMatch: true,
+    fetch: async (_, init) => {
+      expect(new Headers(init?.headers).get('if-match')).toBe('"3"');
+      return json({}, 412);
+    },
+  });
+  await expect(store.save(doc('Edited'), { version: 3 })).rejects.toBeInstanceOf(DocumentConflictError);
+});
+
+it('provides a deadline signal for slow requests', async () => {
+  const store = new HttpDocumentStore({
+    baseUrl: '/', timeoutMs: 10,
+    fetch: (_, init) => new Promise((_, reject) => {
+      const signal = init!.signal!;
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }),
+  });
+  await expect(store.list()).rejects.toMatchObject({ name: 'TimeoutError' });
+});

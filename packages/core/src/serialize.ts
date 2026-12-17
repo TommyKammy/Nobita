@@ -126,6 +126,7 @@ export function parseDoc(input: unknown): Doc {
     }
   }
   if (!isRecord(value)) return createDoc();
+  if (Number(value.version) > 1) throw new RangeError('Unsupported document version');
   const seen = new Set<string>();
   const blocks: Block[] = [];
   if (Array.isArray(value.blocks)) {

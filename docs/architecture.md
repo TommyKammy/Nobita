@@ -240,9 +240,11 @@ async clipboard attempts all three types, then text/plain + text/html when the
 browser rejects custom MIME types; a legacy `execCommand` fallback keeps the
 custom format where the platform supports it.
 
-Paste prefers the private format for lossless round-trips, then HTML (parsed
-into blocks with heading/list/quote/code/image support), then Markdown, then
-plain text. HTML paste uses `DOMParser`; links are restricted to safe schemes.
+Paste prefers the private format, then HTML, Markdown and plain text.
+HTML is decoded inside an inert template. The editor keeps image alt text
+by default. With a host media policy it imports image blocks and checks
+their URLs before insertion. File paste uses the upload handler separately.
+See [media policy](public-api.md#media-policy).
 
 ## Placeholders
 

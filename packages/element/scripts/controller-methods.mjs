@@ -3,7 +3,7 @@ export const controllerMethods = [
   'isPrinting', 'deferredView', 'renderers', 'commit', 'copyBlock', 'moveBlock', 'deleteBlock', 'deleteBlocks',
   'duplicateBlocks', 'convert', 'render', 'layout',
   'renderCustomBlock', 'englishLabel', 'alignBlock', 'linkPage',
-  'focusAfterHistory', 'focusFirstCell', 'focusCell', 'caretOffset', 'setSelected', 'onHide',
+  'rowMoves', 'leaveGrid', 'focusAfterHistory', 'focusFirstCell', 'focusCell', 'caretOffset', 'setSelected', 'onHide',
   'setQuery', 'setItems', 'isVisible', 'isOpen', 'copyMarkdown', 'copyBlocks', 'copyLink',
   'rootElement', 'instanceId', 'pointFromCaret', 'keepTrigger', 'restoreFocus', 'filterable',
   'startColumnId', 'endColumnId', 'startRowId', 'endRowId', 'defaultLabel', 'isReadonly',

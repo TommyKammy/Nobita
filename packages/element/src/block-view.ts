@@ -4,7 +4,7 @@ import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/
 import type { BlockHost } from './bridge.js';
 import type { DatabaseView, DatabaseHost } from './database-view.js';
 import type { SimpleTableView } from './table-view.js';
-import { el, domPointToOffset, selectionRange } from './dom.js';
+import { el, imeKey, domPointToOffset, selectionRange } from './dom.js';
 import { createIcon } from './icons.js';
 import { renderInlineRuns } from './inline-dom.js';
 
@@ -55,6 +55,7 @@ export interface DeferredRenderers extends Partial<Renderers> {
   print(views: ReadonlyMap<string, BlockView>, enabled: boolean): void;
   load(kind: keyof Renderers, host: BlockHost, view: BlockView, printing: boolean, ready: () => void): {
     element: HTMLElement;
+    dispose(): void;
     print(enabled: boolean): void;
   };
 }
@@ -184,7 +185,7 @@ export class BlockView {
 
     if (block.type === 'image') {
       if (force || previous.props.src !== block.props.src) this.#buildImage(block);
-      if (this.#caption && document.activeElement !== this.#caption) {
+      if (this.#caption && !this.#caption.matches(':focus')) {
         const caption = block.props.caption ?? '';
         if (this.#caption.textContent !== caption) this.#caption.textContent = caption;
       }
@@ -222,6 +223,7 @@ export class BlockView {
   }
 
   #buildContent(block: Block): void {
+    this.deferredView?.dispose();
     this.deferredView = null;
     this.#database?.destroy();
     this.#database = null;
@@ -258,6 +260,7 @@ export class BlockView {
         this.#openPage();
       });
       link.addEventListener('keydown', event => {
+        if (imeKey(event)) return;
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         event.stopPropagation();
@@ -282,6 +285,7 @@ export class BlockView {
           get readonly() {
             return host.readonly;
           },
+          leaveGrid: backwards => host.leaveGrid(blockId, backwards),
           resolvePage: pageId => host.pageInfo(pageId),
           commit: (data, options) => host.updateTable(blockId, data, options),
           undo: () => host.undoTable(),
@@ -309,6 +313,7 @@ export class BlockView {
           get uploadImage() {
             return host.uploadImage;
           },
+          leaveGrid: backwards => host.leaveGrid(blockId, backwards),
           resolvePage: pageId => host.pageInfo(pageId),
           databaseId: blockId,
           get pageId() { return host.doc.id; },
@@ -433,14 +438,14 @@ export class BlockView {
     const select = this.#codeLang;
     if (!select) return;
     if (
-      !Array.from(select.options).some(option => option.value === language)
+      language !== 'ts' && !Array.from(select.options).some(option => option.value === language)
     ) {
       const option = document.createElement('option');
       option.value = language;
       option.textContent = language;
       select.append(option);
     }
-    select.value = language;
+    select.value = language === 'ts' ? 'typescript' : language;
   }
 
   #renderMarker(context: BlockRenderContext): void {
@@ -543,6 +548,7 @@ export class BlockView {
         commit();
       });
       input.addEventListener('keydown', event => {
+        if (imeKey(event)) return;
         if (event.key === 'Enter') {
           event.preventDefault();
           commit();
@@ -572,11 +578,13 @@ export class BlockView {
 
     const caption = el('div', 'nb-caption');
     caption.contentEditable = this.#host.readonly ? 'false' : 'true';
+    caption.tabIndex = this.#host.readonly ? -1 : 0;
     caption.dataset.placeholder = this.#host.t('Write a caption…');
     caption.spellcheck = true;
     caption.textContent = block.props.caption ?? '';
     caption.addEventListener('blur', () => this.#saveCaption(caption));
     caption.addEventListener('keydown', event => {
+      if (imeKey(event)) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         caption.blur();
@@ -654,7 +662,10 @@ export class BlockView {
     this.#table?.setReadonly(readonly);
     if (this.#codeLang) this.#codeLang.disabled = readonly;
     if (this.#toneSelect) this.#toneSelect.disabled = readonly;
-    if (this.#caption) this.#caption.contentEditable = readonly ? 'false' : 'true';
+    if (this.#caption) {
+      this.#caption.contentEditable = readonly ? 'false' : 'true';
+      this.#caption.tabIndex = readonly ? -1 : 0;
+    }
     this.#database?.setReadonly(readonly);
     for (const view of this.#childViews.values()) view.setReadonly(readonly);
   }
@@ -668,6 +679,7 @@ export class BlockView {
   }
 
   destroy(evicted = false): void {
+    this.deferredView?.dispose();
     this.deferredView = null;
     if (evicted && this.#database) this.display.databases.set(this.id, this.#database.localState);
     this.#database?.destroy();

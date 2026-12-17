@@ -1,7 +1,7 @@
 import type { Translate } from './dictionary.js';
 import { formattingControls } from './formatting-controls.js';
 import { btn } from './button.js';
-import { el } from './dom.js';
+import { el, imeKey } from './dom.js';
 import { PALETTE_COLORS, TURN_INTO_TYPES } from '@nobita/core';
 import type {
   BlockType,
@@ -446,6 +446,7 @@ export class LinkPopover {
     apply.addEventListener('pointerdown', event => event.preventDefault());
     apply.addEventListener('click', () => this.finish(this.#input.value.trim() || null));
     this.#input.addEventListener('keydown', event => {
+      if (imeKey(event)) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         this.finish(this.#input.value.trim() || null);

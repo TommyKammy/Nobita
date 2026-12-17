@@ -9,6 +9,7 @@ Use the package entry points declared in each package’s `exports` map. The cor
 | `@nobita/core` | `@nobita/core` | Document model, commands, serialization, Markdown/HTML |
 | `@nobita/element` | `@nobita/element` | Editor, web component, clipboard helpers, icons |
 | `@nobita/element` | `@nobita/element/lite` | Imperative editor with on-demand table and database views |
+| `@nobita/element` | `@nobita/element/table-of-contents` | Optional table of contents |
 | `@nobita/element` | `@nobita/element/styles` | Named `styles` CSS string for host integrations |
 | `@nobita/element` | `@nobita/element/locales/ja` | Named `ja` export with Japanese UI messages |
 | `@nobita/react` | `@nobita/react` | React wrapper around `<nobita-editor>` |
@@ -39,7 +40,7 @@ export async function startReply(people: MentionProvider) {
 
 Keep dynamic imports split in the host build and deploy every emitted chunk. Bundling into a single file, preloading the feature chunks, or importing the full entry eagerly can eliminate transfer savings. Common CSS, commands and document validation remain available from the start. Hosts that accept only a subset of blocks should keep their existing validation.
 
-Rendering the first table or database requests its view, including for existing documents, pasted HTML and newly inserted blocks. The block shows a loading status, then displays its latest data. A failed download leaves the block in the document with a **Retry** button. The host can read and save the document throughout. Loading a view creates no history entry or change event. Call `destroy()` when unmounting, even while requests are pending.
+Rendering the first table or database requests its view, including for existing documents, pasted HTML and newly inserted blocks. The block shows a loading status, then displays its latest data. A failed download leaves the block in the document with a **Retry** button. One successful retry restores all waiting blocks of that kind. The host can read and save the document throughout. Loading a view creates no history entry or change event. Call `destroy()` when unmounting, even while requests are pending.
 
 Printing a document with unloaded, loading or failed table and database views uses a synchronous, read-only table of text values. It respects the saved database view's filters and visible columns. Images are represented by labels. Printing alone does not request the interactive views. After printing, the editor restores the viewport and any pending load or retry controls.
 
@@ -53,6 +54,7 @@ Stable exports:
 - `defineNobitaEditor(tagName?)`
 - `NobitaOptions`, `NobitaDictionary`, `CustomBlockRenderer`, `SlashBlockCommand`
 - `NobitaTheme`
+- `MediaUrlKind`, `MediaUrlSanitizer`, `MediaUrlBlockedHandler`
 - `NobitaChangeDetail`, `NobitaPageOpenDetail`
 - `MentionItem`, `MentionProvider`, `PageProvider`, `ImageUploadResult`, `ImageUploadHandler`
 - `htmlToBlocks`, `plainTextToBlocks`, `readClipboardPayload`
@@ -86,6 +88,8 @@ these files directly. The core `DatabaseView` type is exported from
 | `mentionProvider` | `MentionProvider` | Host directory used by the `@` mention picker |
 | `pageProvider` | `PageProvider` | Host page directory used by `[[` inline links and `/page` / `/new-page` |
 | `uploadImage` | `ImageUploadHandler` | Upload pasted/dropped images |
+| `sanitizeMediaUrl` | `MediaUrlSanitizer` | Accept, rewrite or reject a media URL |
+| `onBlockedMediaUrl` | `MediaUrlBlockedHandler` | Handle rejection during user input |
 | `onOpenPage` | `(pageId) => void` | Host navigation for page reference blocks |
 | `resolvePage` | `(pageId) => PageInfo \| null` | Optional cached metadata for live page titles/icons |
 
@@ -133,6 +137,31 @@ slash commands; `refreshPageLinks()` re-reads optional `resolvePage` metadata fo
 and inline chips after a host rename. The resolver must be synchronous and cached; `onOpenPage`
 owns loading and routing.
 
+### Media policy
+
+Set `sanitizeMediaUrl(url, kind)` before loading external documents. The editor calls it for images, file URLs and avatars after the built-in URL check. Return a URL to allow or rewrite it, or `null` to block it. The editor checks the result again. For a host that accepts only same-origin HTTPS media, one example is
+
+```ts
+const sanitizeMediaUrl = (raw: string) => {
+  try {
+    const url = new URL(raw, location.href);
+    return url.protocol === 'https:' && url.origin === location.origin ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+```
+
+HTML paste keeps image alt text by default. With a policy it can import image blocks. `htmlToBlocks(html, true)` enables extraction for standalone consumers who handle URL checks themselves. Pasting an image file uses the upload handler. The editor can notify the host about rejected input via `onBlockedMediaUrl(url, kind)`.
+
+Filtering a stored image during display is silent and keeps the original document intact. Export methods read the model. Apply your host's rules separately to JSON, HTML, Markdown and clipboard exports before sharing them. The default URL checks allow remote images. A host that restricts destinations should also set an appropriate content security policy.
+
+### Keyboard access
+
+- Use Shift+F10 for the block menu and Alt+F10 for the selection toolbar. Press Escape to dismiss it. Press Enter or Space on a page chip to open it.
+- Tab and Shift+Tab leave a grid at its boundaries. With a table column handle or database column header focused, Alt+Left and Alt+Right change width in 10 px steps.
+- The row and card menus offer movement without dragging. A sort controls ordering when active. A card can also move to another group.
+
 ### Editor methods
 
 `getDoc()`, `getJSON(pretty?)`, `getMarkdown()`, `getHTML()`, `setDoc(doc, { history? })`,
@@ -142,7 +171,9 @@ owns loading and routing.
 `insertMarkdown(markdown)`, `insertPageLink(page, { afterBlockId? })`,
 `insertInlinePageLink(page)`, `refreshPageLinks()`,
 `getBlockLink(blockId)`, `setMentionProvider(provider)`, `setPageProvider(provider)`,
-`setUploadImage(handler)`, `registerCustomBlock(type, renderer)`, `registerSlashBlock(command): () => void`, `destroy()`.
+`setUploadImage(handler)`, `setMediaUrlSanitizer(sanitize)`, `setMediaUrlBlockedHandler(handler)`,
+`setCollaboration(adapter)`, `refreshDatabases()`, `setRelationSync(callback)`,
+`registerCustomBlock(type, renderer)`, `registerSlashBlock(command): () => void`, `destroy()`.
 
 `scrollToBlock(id)` mounts and reveals a nested or top-level block without moving the caret. Its boolean result indicates whether the editor found the block. After replacing a host-provided database snapshot, call `editor.refreshDatabases()` to refresh formula and relation views. `setRelationSync(callback)` replaces the external relation callback.
 
@@ -151,7 +182,7 @@ owns loading and routing.
 Attributes: `readonly`, `theme`, `placeholder`, `min-height`, `doc` (JSON string).
 
 Properties: `dictionary` (set before connection), `doc`, `value` (JSON), `markdown`, `editor`, `mentionProvider`, `pageProvider`,
-`uploadImage`, `onOpenPage`, `resolvePage`, `collaboration`, `databaseProvider`, `resolveDatabase`, `onRelationSync`.
+`uploadImage`, `sanitizeMediaUrl`, `onBlockedMediaUrl`, `onOpenPage`, `resolvePage`, `collaboration`, `databaseProvider`, `resolveDatabase`, `onRelationSync`.
 
 Methods: `focus()`, `undo()`, `redo()`, `getMarkdown()`, `getJSON()`,
 `getSelectedBlockIds()`, `selectBlocks(ids)`, `clearBlockSelection()`,
@@ -253,7 +284,7 @@ document migrations must keep that boundary explicit.
 | `@nobita/collab-yjs` | Construct `YjsCollaborationAdapter(yDoc, seed?, presence?)` with a Y.Doc. Seed once and synchronize Yjs updates through the host’s provider. `awarenessPresence(awareness, user?)` binds remote selections. |
 | `@nobita/collab-automerge` | Construct `AutomergeCollaborationAdapter(initial, presence?)` with a Nobita doc or saved bytes. Initialize peers from the same history using `save()` and deliver later snapshots to `receive(bytes)`. |
 
-Await `editor.setCollaboration(adapter)` to attach and `editor.setCollaboration(null)` to disconnect. When using an option or element property, await `editor.collaborationReady` before issuing edits. Each attachment or detachment starts a fresh undo history. To open another document ID, disconnect first. The host owns the adapter and its transport. For standalone editor builds, serve the on-demand `collaboration.js` file alongside the main bundle. [Integration example](../README.md#collaborative-editing)
+Await `editor.setCollaboration(adapter)` to attach and `editor.setCollaboration(null)` to disconnect. When using an option or element property, await `editor.collaborationReady` before issuing edits. Each attachment or detachment starts a fresh undo history. To open another document ID, disconnect first. The host owns the adapter and its transport. For standalone editor builds, serve the on-demand `nobita.collaboration.js` file alongside the main bundle. [Integration example](../README.md#collaborative-editing)
 
 ## `@nobita/react`
 
@@ -263,7 +294,7 @@ Stable exports:
 - `NobitaEditorProps`
 - `NobitaReactHandle`
 
-The wrapper owns the host element. It accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Call `ref.current?.refreshDatabases()` when an external snapshot changes. With a custom element, use `element.editor?.refreshDatabases()`.
+The wrapper sets the media policy before the controlled document. Pass `sanitizeMediaUrl` and `onBlockedMediaUrl` as props. React 19 can also supply the initial `dictionary` property. The wrapper accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Call `ref.current?.refreshDatabases()` when an external snapshot changes. With a custom element, use `element.editor?.refreshDatabases()`.
 
 ## `@nobita/storage`
 
@@ -275,6 +306,7 @@ dependency.
 
 - Removing or renaming a public export is a breaking change.
 - Adding an optional option, event, method or helper is non-breaking.
+- `parseDoc` and `setDoc` reject document versions above 1. Keep the original bytes for a compatible reader. Documents without a version still load.
 - `Doc` JSON changes require a versioned migration in `@nobita/core`.
 - Internal modules may change at any time.
 - `icon` is a convenience utility; icon markup may change without a major
