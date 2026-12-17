@@ -3,11 +3,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
-import { editorStylesPath, minifiedEditorStyles } from './minify-styles.mjs';
+import { stylePaths, minifiedEditorStyles } from './minify-styles.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const styles = await minifiedEditorStyles();
+const styles = new Map();
+for (const file of stylePaths) {
+  styles.set(file, await minifiedEditorStyles(file));
+}
 const standalonePlugin = {
   name: 'standalone-editor',
   setup(build) {
@@ -16,10 +19,10 @@ const standalonePlugin = {
     build.onResolve({ filter: /^\.\/collaboration\.js$/ }, () => ({
       path: './nobita.collaboration.js', external: true,
     }));
-    build.onLoad({ filter: /[/\\]styles\.ts$/ }, async args => {
-      if (path.resolve(args.path) !== editorStylesPath) return null;
+    build.onLoad({ filter: /[/\\].*-styles\.ts$/ }, async args => {
+      if (!styles.has(args.path)) return null;
       return {
-        contents: styles,
+        contents: styles.get(args.path),
         loader: 'ts',
       };
     });
@@ -57,7 +60,8 @@ async function bundle(options) {
 
 // The package exports also serve the compiled modules to ESM consumers.
 await mkdir(path.join(root, 'dist'), { recursive: true });
-await writeFile(path.join(root, 'dist/styles.js'), styles);
+for (const [file, content] of styles)
+  await writeFile(path.join(root, 'dist', path.basename(file, '.ts') + '.js'), content);
 await Promise.all([
   bundle({entryPoints: ['src/collaboration.ts'], format: 'esm', outfile: 'dist/nobita.collaboration.js'}),
   bundle({

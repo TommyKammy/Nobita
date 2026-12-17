@@ -203,6 +203,35 @@ it('retains unrelated formula cells and invalidates transitive dependents on an 
   expect(updated.double?.text).toBe('6');
 });
 
+it('reuses today until UTC midnight and constructs one formatter per column', () => {
+  const data = normalizeDatabaseData({
+    columns: [
+      { id: 'day', name: 'Day', type: 'formula', formula: { expression: 'today()' } },
+      { id: 'n', name: 'Value', type: 'formula',
+        formula: { expression: '2', format: { numberFormat: 'number', decimals: 2 } } },
+    ],
+    rows: Array.from({ length: 100 }, (_, i) => ({ id: String(i), cells: {} })),
+  });
+  const context = new DatabaseEvalContext();
+  const time = vi.spyOn(Date, 'now');
+  const number = vi.spyOn(Intl, 'NumberFormat');
+  try {
+    const midnight = Date.parse('2025-01-02T00:00:00Z');
+    time.mockReturnValue(midnight - 5000);
+    const first = context.project(data);
+    expect(number).toHaveBeenCalledTimes(1);
+    time.mockReturnValue(midnight - 1);
+    expect(context.project(data)).toBe(first);
+    time.mockReturnValue(midnight);
+    expect(context.project(data).rows[0]!.cells.day?.text).toBe('2025-01-02');
+    time.mockReturnValue(midnight - 1);
+    expect(context.project(data).rows[0]!.cells.day?.text).toBe('2025-01-01');
+  } finally {
+    time.mockRestore();
+    number.mockRestore();
+  }
+});
+
 it('refreshes clock-dependent values and their dependents across midnight', () => {
   const time = vi.spyOn(Date, 'now');
   try {
@@ -232,6 +261,8 @@ it('refreshes clock-dependent values and their dependents across midnight', () =
     const context = new DatabaseEvalContext();
     time.mockReturnValue(Date.parse('2025-01-01T23:59:59Z'));
     expect(context.project(data).rows[0]?.cells.copy?.text).toBe('2025-01-01');
+    time.mockReturnValue(Date.parse('2025-01-01T23:59:59.001Z'));
+    expect(context.project(data).rows[0]?.cells.instant?.text).toBe('2025-01-01T23:59:59.001Z');
     time.mockReturnValue(Date.parse('2025-01-02T00:00:01Z'));
     const cells = context.project(data).rows[0]!.cells;
     expect(cells.copy?.text).toBe('2025-01-02');
@@ -265,6 +296,11 @@ it('updates a single reverse link without indexing unrelated target rows', async
   const readUnrelatedId = vi.fn(() => 'b2');
   Object.defineProperty(targetRows[1]!, 'id', { get: readUnrelatedId });
   const after = { ...source, rows: [{ id: 'a1', cells: { link: { relations: [{ rowId: 'b1' }] } } }] };
+  for (const pageId of [doc.id, 'external']) {
+    const columns = [{ ...source.columns[0]!, relation: { ...source.columns[0]!.relation!, pageId } }];
+    const qualified = updateDatabaseRelations(doc, 'a', { ...source, columns }, { ...after, columns });
+    expect(documentDatabases(qualified.blocks).get('b')!.rows).toBe(targetRows);
+  }
   const result = documentDatabases(updateDatabaseRelations(doc, 'a', source, after).blocks);
   expect(readUnrelatedId).not.toHaveBeenCalled();
   expect(result.get('b')!.rows[0]!.cells.back?.relations).toEqual([{ rowId: 'a1' }]);

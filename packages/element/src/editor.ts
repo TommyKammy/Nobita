@@ -1,6 +1,5 @@
 import { createTranslator, type NobitaDictionary, type Translate } from './dictionary.js';
 import type { CollaborationAdapter } from '@nobita/core';
-import { styles } from './styles.js';
 import { Virtualizer } from './virtualizer.js';
 import { mediaUrl, sanitizeBlocksMedia, sanitizeDatabaseMedia, type MediaUrlBlockedHandler, type MediaUrlKind, type MediaUrlSanitizer } from './media-policy.js';
 import {
@@ -44,7 +43,6 @@ import {
   mergeBlockWithPrevious,
   moveBlock,
   moveBlocks,
-  normalizeRuns,
   parseDoc,
   plainText,
   removeBlocks,
@@ -100,7 +98,7 @@ import {
   selectionRange,
 } from './dom.js';
 import { pointAnchor, type FloatingAnchor } from './floating.js';
-import { blockRange, selectionBlocks } from './selection.js';
+import { applyDeletion, blockRange, replaceBlockText, selectionBlocks } from './selection.js';
 import { readRunsFromDom, refreshInlinePageChips } from './inline-dom.js';
 import { Menu, type MenuItem } from './menu.js';
 import {
@@ -116,6 +114,7 @@ export type NobitaTheme = 'light' | 'dark' | 'auto';
 export interface SlashBlockCommand {
   id: string;
   label: string;
+  group?: string;
   keywords?: readonly string[];
   /** Return a fresh custom block tree with unique IDs. */
   create(): Block;
@@ -255,30 +254,7 @@ function rectAnchor(rect: DOMRect): {
   };
 }
 
-const editorSheets = new WeakMap<Document, CSSStyleSheet>();
-
-function installStyles(root: ShadowRoot): (() => void) | undefined {
-  const doc = root.ownerDocument;
-  const Sheet = doc.defaultView?.CSSStyleSheet;
-  const adopted = root.adoptedStyleSheets;
-  if (!adopted || !Sheet?.prototype.replaceSync) {
-    root.append(el('style', undefined, styles));
-    return;
-  }
-  let sheet = editorSheets.get(doc);
-  if (!sheet) {
-    sheet = new Sheet();
-    sheet.replaceSync(styles);
-    editorSheets.set(doc, sheet);
-  }
-  if (adopted.includes(sheet)) return;
-  // Keep the host's styles later in the cascade.
-  root.adoptedStyleSheets = [sheet, ...adopted];
-  return () => {
-    root.adoptedStyleSheets = root.adoptedStyleSheets.filter(candidate => candidate !== sheet);
-  };
-}
-
+const defaultPlaceholder = "Type '/' for commands";
 export const rebindScrollParent = Symbol();
 
 export class EditorBase implements BlockHost {
@@ -325,7 +301,6 @@ export class EditorBase implements BlockHost {
   #blockFocusId: string | null = null;
   #selectedBlockEls = new Set<HTMLElement>();
   #toolbarDismissedKey: string | null = null;
-  #removeStyles: (() => void) | undefined;
   #destroyed = false;
   #docEpoch = 0;
   #bodyEvents = new AbortController();
@@ -366,12 +341,17 @@ export class EditorBase implements BlockHost {
     event.stopPropagation();
   };
 
-  constructor(host: HTMLElement, options: NobitaOptions, renderers: BlockDisplayState['renderers']) {
+  constructor(
+    host: HTMLElement,
+    options: NobitaOptions,
+    renderers: BlockDisplayState['renderers'],
+    installStyles: (root: ShadowRoot, signal: AbortSignal) => void
+  ) {
     this.#display = { renderers, isPrinting: false, custom: new Map(), databases: new Map(), revealed: new WeakSet() };
     this.t = createTranslator(options.dictionary);
     this.#hostElement = host;
     this.#options = { ...options };
-    this.#placeholderValue = options.placeholder ?? "Type '/' for commands";
+    this.#placeholderValue = options.placeholder ?? defaultPlaceholder;
     this.#readonly = options.readonly ?? false;
     const doc =
       options.doc === undefined
@@ -385,7 +365,7 @@ export class EditorBase implements BlockHost {
     this.root.replaceChildren();
     const theme = options.theme ?? 'light';
     this.#hostElement.dataset.theme = theme;
-    this.#removeStyles = installStyles(this.root);
+    installStyles(this.root, this.#bodyEvents.signal);
     const rootElement = el('div', 'nb-root');
     rootElement.dataset.theme = theme;
     this.#page = el('div', 'nb-page');
@@ -429,11 +409,13 @@ export class EditorBase implements BlockHost {
     this.#bindTitle();
     this.#bindBody();
     const print = (enabled: boolean) => {
+      if (this.#display.isPrinting === enabled) return;
       this.#display.isPrinting = enabled;
       this.#layout = [];
       this.#syncBody(this.doc.blocks, []);
       renderers.print?.(this.#viewIndex, enabled);
     };
+    window.matchMedia('print').addEventListener('change', event => print(event.matches), { signal: this.#bodyEvents.signal });
     window.addEventListener('beforeprint', () => print(true), { signal: this.#bodyEvents.signal });
     window.addEventListener('afterprint', () => print(false), { signal: this.#bodyEvents.signal });
     this.#bindChrome();
@@ -490,7 +472,7 @@ export class EditorBase implements BlockHost {
     return this.#placeholderValue;
   }
 
-  setPlaceholder(value: string): void {
+  setPlaceholder(value = defaultPlaceholder): void {
     this.#placeholderValue = value;
     this.#syncPlaceholders();
   }
@@ -563,7 +545,8 @@ export class EditorBase implements BlockHost {
   }
 
   selectBlocks(ids: readonly string[]): void {
-    const valid = ids.filter(id => findBlock(this.store.doc.blocks, id) !== null);
+    const existing = new Set(flattenBlocks(this.store.doc.blocks).map(block => block.id));
+    const valid = ids.filter(id => existing.has(id));
     if (valid.length === 0) {
       this.clearBlockSelection();
       return;
@@ -601,8 +584,8 @@ export class EditorBase implements BlockHost {
 
   registerSlashBlock(command: SlashBlockCommand): () => void {
     // Snapshot each registration so even registering the same object twice has its own disposer.
-    const { id, label, keywords } = command;
-    const entry = { id, label, ...(keywords && { keywords }), create: () => command.create() };
+    const { id, label, group, keywords } = command;
+    const entry = { id, label, ...(group && { group }), ...(keywords && { keywords }), create: () => command.create() };
     this.#slashBlocks.set(entry.id, entry);
     if (this.#slash) this.#menu.close();
     return () => {
@@ -693,7 +676,7 @@ export class EditorBase implements BlockHost {
     let point: Point | null = null;
     if (selection) {
       if (!this.#isCollapsed(selection)) {
-        const deleted = this.#applyDeletion(doc, selection);
+        const deleted = applyDeletion(doc, selection);
         doc = deleted.doc;
         point = deleted.caret;
       } else {
@@ -891,7 +874,6 @@ export class EditorBase implements BlockHost {
     this.#syncedBlocks = null;
     this.#placeholderBlockId = null;
     this.store.destroy();
-    this.#removeStyles?.();
     this.root.replaceChildren();
   }
 
@@ -926,7 +908,7 @@ export class EditorBase implements BlockHost {
       const focus = range && this.#pointForNode(range.endContainer, range.endOffset);
       if (anchor && focus && anchor.blockId === blockId && focus.blockId === blockId && anchor.offset !== focus.offset) {
         event.preventDefault();
-        const { doc, caret } = this.#applyDeletion(this.doc, { anchor, focus });
+        const { doc, caret } = applyDeletion(this.doc, { anchor, focus });
         this.#commit(doc, caret && caretSelection(caret));
         return;
       }
@@ -2011,6 +1993,7 @@ export class EditorBase implements BlockHost {
       this.#composing = false;
       this.#compositionBlockId = this.#compositionRange = null;
       this.#display.databases.clear();
+      this.#display.revealed = new WeakSet();
       this.#docEpoch += 1;
       this.clearBlockSelection();
     }
@@ -2035,23 +2018,14 @@ export class EditorBase implements BlockHost {
       }
     }
     if (change.source !== 'replace' && this.#selectedBlockIds.size > 0) {
+      const existing = new Set(flattenBlocks(change.doc.blocks).map(block => block.id));
       for (const id of this.#selectedBlockIds) {
-        if (!this.#findView(id) && !(this.#virtual?.has(id) ?? findBlock(change.doc.blocks, id))) {
-          this.#selectedBlockIds.delete(id);
-        }
+        if (!existing.has(id)) this.#selectedBlockIds.delete(id);
       }
-      if (
-        this.#blockAnchorId &&
-        !this.#findView(this.#blockAnchorId) &&
-        !findBlock(change.doc.blocks, this.#blockAnchorId)
-      ) {
+      if (this.#blockAnchorId && !existing.has(this.#blockAnchorId)) {
         this.#blockAnchorId = this.#selectedBlockIds.values().next().value ?? null;
       }
-      if (
-        this.#blockFocusId &&
-        !this.#findView(this.#blockFocusId) &&
-        !findBlock(change.doc.blocks, this.#blockFocusId)
-      ) {
+      if (this.#blockFocusId && !existing.has(this.#blockFocusId)) {
         const remaining = Array.from(this.#selectedBlockIds);
         this.#blockFocusId = remaining[remaining.length - 1] ?? null;
       }
@@ -2345,7 +2319,7 @@ export class EditorBase implements BlockHost {
     let point = this.#pointFromCaret(blockId);
     const selection = replacement ?? this.#currentSelection();
     if (selection && !this.#isCollapsed(selection)) {
-      const deleted = this.#applyDeletion(doc, selection);
+      const deleted = applyDeletion(doc, selection);
       doc = deleted.doc;
       if (!deleted.caret) return;
       point = deleted.caret;
@@ -2436,31 +2410,12 @@ export class EditorBase implements BlockHost {
     return previous === ' ' || previous === '\n' || previous === '\t';
   }
 
-  #applyDeletion(doc: Doc, selection: EditorSelection): { doc: Doc; caret: Point | null } {
-    const range = this.#blockRange(selection, doc.blocks);
-    if (!range) return { doc, caret: null };
-    const { flat, start, end, startIndex, endIndex } = range;
-    const startBlock = flat[startIndex]!;
-    const endBlock = flat[endIndex]!;
-    const text = normalizeRuns([
-      ...sliceRuns(startBlock.text, 0, start.offset),
-      ...sliceRuns(endBlock.text, end.offset, runsLength(endBlock.text)),
-    ]);
-    const caret = { blockId: start.blockId, offset: Math.min(start.offset, runsLength(text)) };
-    if (startIndex === endIndex) return { doc: replaceBlockText(doc, start.blockId, text), caret };
-    const next = updateBlock(doc, start.blockId, block => ({
-      ...block, text, children: [...block.children, ...endBlock.children],
-    }));
-    const removed = new Set(flat.slice(startIndex + 1, endIndex + 1).map(block => block.id));
-    return { doc: removeBlocks(next, removed).doc, caret };
-  }
-
   #deleteSelection(): void {
     this.#scheduleMentionSync();
     this.#schedulePageLinkSync();
     const selection = this.#currentSelection();
     if (!selection || this.#isCollapsed(selection)) return;
-    const { doc, caret } = this.#applyDeletion(this.store.doc, selection);
+    const { doc, caret } = applyDeletion(this.store.doc, selection);
     this.#commit(doc, caret ? caretSelection(caret) : null);
   }
 
@@ -2468,7 +2423,7 @@ export class EditorBase implements BlockHost {
     const selection = this.#currentSelection();
     const replacing = selection && !this.#isCollapsed(selection);
     const { doc, caret: point } = replacing
-      ? this.#applyDeletion(this.doc, selection)
+      ? applyDeletion(this.doc, selection)
       : { doc: this.doc, caret: this.#pointFromCaret(blockId) };
     if (!point) return;
     blockId = point.blockId;
@@ -3069,7 +3024,7 @@ export class EditorBase implements BlockHost {
     let doc = this.store.doc;
     let caretPoint: Point | null = null;
     if (selection && !this.#isCollapsed(selection)) {
-      const deleted = this.#applyDeletion(doc, selection);
+      const deleted = applyDeletion(doc, selection);
       doc = deleted.doc;
       caretPoint = deleted.caret;
     }
@@ -3867,6 +3822,7 @@ export class EditorBase implements BlockHost {
         for (const command of this.#slashBlocks.values()) {
           items.push({
             label: command.label,
+            ...(command.group && { group: command.group }),
             ...(command.keywords && { keywords: command.keywords }),
             icon: 'file',
             action: () => this.#insertSlashBlock(slash, command),
@@ -4169,10 +4125,6 @@ function caretSelection(point: Point): EditorSelection {
 
 // DOM positions use UTF-16 offsets, but a single deletion spans a grapheme.
 let graphemes: Intl.Segmenter | undefined;
-
-function replaceBlockText(doc: Doc, blockId: string, runs: Block['text']): Doc {
-  return updateBlock(doc, blockId, block => block.text === runs ? block : { ...block, text: runs });
-}
 
 function appendParagraphAfter(doc: Doc, blockId: string): { doc: Doc; block: Block } {
   const block = createBlock('paragraph');

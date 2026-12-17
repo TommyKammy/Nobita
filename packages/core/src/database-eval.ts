@@ -156,6 +156,7 @@ function scalar(
 /** One context per consumer. All computed cells live in its transient query projection. */
 export class DatabaseEvalContext {
   #clock: number | undefined;
+  #daily = true;
   #source?: DatabaseData;
   #result?: DatabaseData;
   #deps = new Map<
@@ -173,8 +174,9 @@ export class DatabaseEvalContext {
   project(data: DatabaseData): DatabaseData {
     if (projections.has(data)) return data;
     const now = Date.now();
+    const day = Math.floor(now / 86400000); // today() uses the UTC date.
     const stable =
-      (this.#clock === undefined || this.#clock === now) &&
+      (this.#clock === undefined || this.#clock === (this.#daily ? day : now)) &&
       [...this.#deps].every(
         ([r, target]) => this.resolve(r.databaseId, r.pageId) === target
       );
@@ -191,6 +193,7 @@ export class DatabaseEvalContext {
       this.#rows = new WeakMap();
       this.#deps.clear();
       this.#clock = undefined;
+      this.#daily = true;
     }
     this.#source = data;
     if (!derived.length) return (this.#result = data);
@@ -202,8 +205,12 @@ export class DatabaseEvalContext {
       return this.#deps.get(rel);
     };
     let timestamp: string;
-    const clock = () =>
-      (timestamp ??= new Date((this.#clock = now)).toISOString());
+    const clock = (daily = false) => {
+      this.#daily &&= daily;
+      this.#clock = this.#daily ? day : now;
+      return (timestamp ??= new Date(now).toISOString());
+    };
+    const formats = new Map<DatabaseColumn, Intl.NumberFormat>();
     const active = new Map<DatabaseRow, Set<DatabaseColumn>>();
     const memo = new Map<DatabaseRow, Map<DatabaseColumn, FormulaValue>>();
     let steps = 0;
@@ -322,14 +329,11 @@ export class DatabaseEvalContext {
           cells[col.id] = cell;
           const format = col.formula?.format;
           if (typeof value === 'number' && format) {
-            const style =
-              format.numberFormat === 'number'
-                ? 'decimal'
-                : format.numberFormat;
-            displays.set(
-              cell,
-              new Intl.NumberFormat(undefined, {
-                style: style ?? 'decimal',
+            let formatter = formats.get(col);
+            if (!formatter) {
+              const style = format.numberFormat;
+              formatter = new Intl.NumberFormat(undefined, {
+                style: !style || style === 'number' ? 'decimal' : style,
                 currency: format.currency ?? 'USD',
                 ...(format.decimals === undefined
                   ? {}
@@ -337,8 +341,10 @@ export class DatabaseEvalContext {
                       minimumFractionDigits: format.decimals,
                       maximumFractionDigits: format.decimals,
                     }),
-              }).format(value)
-            );
+              });
+              formats.set(col, formatter);
+            }
+            displays.set(cell, formatter.format(value));
           }
         } catch (e) {
           cells[col.id] = {

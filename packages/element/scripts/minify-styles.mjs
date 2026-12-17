@@ -1,10 +1,11 @@
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 import esbuild from 'esbuild';
 
-export const editorStylesPath = fileURLToPath(new URL('../src/styles.ts', import.meta.url));
+export const stylePaths = ['base', 'table', 'database'].map(name =>
+  fileURLToPath(new URL('../src/' + name + '-styles.ts', import.meta.url)));
 
-export async function minifiedEditorStyles() {
+export async function minifiedEditorStyles(editorStylesPath) {
   const source = await readFile(editorStylesPath, 'utf8');
   const match = source.match(
     /export const styles(?:\s*:\s*string)?\s*=\s*(?:\/\*[\s\S]*?\*\/\s*)?`([\s\S]*)`;\s*$/

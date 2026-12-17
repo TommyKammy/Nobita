@@ -12,8 +12,64 @@ import {
   type CollaborationAdapter,
 } from '../../packages/core/src/index';
 import { block, seed, pair, edit } from './peers';
+it('moves only the tail of a 10,000 block document to the front', () => {
+  const blocks = Array.from({ length: 10000 }, (_, i) => block(String(i)));
+  const next = [blocks[9999]!, ...blocks.slice(0, -1)];
+  expect(diffDocs({ ...seed, blocks }, { ...seed, blocks: next })).toEqual([
+    { type: 'moveBlock', blockId: '9999', parentId: null, index: 0 },
+  ]);
+});
+
 for (const engine of ['automerge', 'yjs'])
   describe(engine, () => {
+    it('keeps a peer edit through a reorder, insertion, deletion and local history', () => {
+      const { a, b, observe, send } = pair(engine, seed);
+      edit(a, d => {
+        d.blocks.unshift(d.blocks.pop()!);
+        d.blocks.splice(2, 1, block('new'));
+      });
+      edit(b, d => { d.blocks[3]!.text = [{ text: 'remote' }]; });
+      expect(observe(true)).toEqual(observe(false));
+      const check = (ids: string[]) => {
+        send();
+        const doc = a.getDoc();
+        expect(doc).toEqual(b.getDoc());
+        expect(doc.blocks.map(x => x.id)).toEqual(ids);
+        expect(doc.blocks.find(x => x.id === 'd')!.text).toEqual([{ text: 'remote' }]);
+      };
+      check(['d', 'a', 'new', 'c']);
+      expect(a.undo()).toBe(true);
+      check(['a', 'b', 'c', 'd']);
+      expect(a.redo()).toBe(true);
+      check(['d', 'a', 'new', 'c']);
+    });
+
+    it('reorders children of a reparented subtree and grid rows together', () => {
+      const initial = structuredClone(seed);
+      const parent = initial.blocks[0]!;
+      parent.children = ['x', 'y', 'z'].map(id => block(id));
+      parent.children[0]!.children = [block('leaf', 'old')];
+      const table = initial.blocks[1]!;
+      table.type = 'table';
+      table.props.table = { columns: [{ id: 'col' }],
+        rows: ['i', 'j', 'k', 'l'].map(id => ({ id, cells: {} })) };
+      const { a, b, send } = pair(engine, initial);
+      edit(a, d => {
+        const child = d.blocks.shift()!;
+        child.children[0]!.children[0]!.text = [{ text: 'changed' }];
+        child.children.unshift(child.children.pop()!);
+        d.blocks[1]!.children.push(child);
+        const rows = d.blocks[0]!.props.table!.rows;
+        rows.unshift(rows.pop()!, { id: 'new', cells: {} });
+      });
+      send(true);
+      const doc = a.getDoc();
+      expect(b.getDoc()).toEqual(doc);
+      expect(doc.blocks[1]!.children[0]!.children.map(x => x.id)).toEqual(['z', 'x', 'y']);
+      expect(doc.blocks[1]!.children[0]!.children[1]!.children).toEqual([block('leaf', 'changed')]);
+      expect(doc.blocks[0]!.props.table!.rows.map(x => x.id)).toEqual(['l', 'new', 'i', 'j', 'k']);
+    });
+
     it('retains opaque custom blocks when another replica edits a paragraph', () => {
       const initial = structuredClone(seed);
       const card = initial.blocks[1]!;

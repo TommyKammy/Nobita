@@ -22,11 +22,10 @@ const STORAGE_KEY = 'nobita.demo.v2';
 // Never let a fallback workspace overwrite data this version could not open.
 let preserveOriginal = false;
 
-export async function loadState(): Promise<{ state: DemoState; saved: boolean }> {
-  let empty = false;
+export async function loadState(): Promise<{ state: DemoState; saved: boolean; original?: string }> {
+  let raw: string | null | undefined;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    empty = raw === null;
+    raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const state = parseState(raw);
       if (state) return { state, saved: true };
@@ -34,9 +33,10 @@ export async function loadState(): Promise<{ state: DemoState; saved: boolean }>
   } catch {
     // An unreadable workspace must survive opening the demo.
   }
-  preserveOriginal = !empty;
+  preserveOriginal = raw !== null;
   const state = (await import('./seed')).createSeedState();
-  return { state, saved: empty && saveState(state) };
+  return { state, saved: !preserveOriginal && saveState(state),
+    ...(typeof raw === 'string' && { original: raw }) };
 }
 
 function parseState(raw: string): DemoState | null {

@@ -1,3 +1,4 @@
+export { styles } from './database-styles.js';
 import type { Translate } from './dictionary.js';
 import {
   clearDatabaseColumnCells,

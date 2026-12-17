@@ -1,3 +1,4 @@
+export { styles } from './table-styles.js';
 import type { Translate } from './dictionary.js';
 import {
   blocksToHtml, createBlock, buildTableOccupancyGrid, clearTableRange, expandTableRange, tableSpanAt,
@@ -1109,8 +1110,8 @@ export class SimpleTableView {
       lastColumn = data.columns.find(column => column.id === result.columnId);
       focusColumn = result.columnId;
     }
-    this.#host.commit(data);
     if (data === this.#data) return;
+    this.#host.commit(data);
     if (focusRow || focusColumn) {
       requestAnimationFrame(() =>
         this.focusCell(

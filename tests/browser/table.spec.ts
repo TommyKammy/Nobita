@@ -517,6 +517,7 @@ test('adds multiple rows by dragging the hover add control', async ({ page }) =>
   await expect(page.locator('.nb-table-add-tip')).toHaveCount(1);
   await page.mouse.up();
   await expect(page.locator('.nb-table-grid tbody tr')).toHaveCount(4);
+  await expect(page.locator('.nb-table-grid tbody tr').last().locator('.nb-table-cell').first()).toBeFocused();
   await expect(page.locator('.nb-table-add-tip')).toHaveCount(0);
 });
 
@@ -1164,4 +1165,20 @@ test('keyboard opens axis actions and Escape returns focus to the trigger', asyn
   await page.keyboard.press('Enter');
   await expect(page.locator('.nb-table-grid tbody tr')).toHaveCount(3);
   await expect(row).toBeFocused();
+});
+test('pasting TSV at an editing caret stays in the cell and preserves the adjacent cell', async ({ page }) => {
+  await openFixture(page);
+  await setDoc(page, tableDoc());
+  const cells = page.locator('.nb-table-cell');
+  await cells.first().click();
+  await page.keyboard.press('End');
+  await cells.first().evaluate(cell => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'one\ttwo\r\nthree');
+    cell.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  });
+  const table = (await getDoc(page)).blocks[0]!.props.table as TableData;
+  expect(table.rows[0]!.cells.c1?.text).toBe('Aone\ttwo\nthree');
+  expect(table.rows[0]!.cells.c2?.text).toBe('B');
+  expect(table.rows).toHaveLength(2);
 });

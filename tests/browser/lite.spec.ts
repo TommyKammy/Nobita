@@ -275,3 +275,18 @@ for (const kind of ['table', 'database'] as const) {
     await expect(retry).toHaveCount(0);
   });
 }
+test('lite adopts styles on demand once per root and removes them on destroy', async ({ page }) => {
+  const { modules, requests } = await open(page);
+  const count = () => page.evaluate(() => window.liteEditor.root.adoptedStyleSheets.length);
+  expect(await count()).toBe(1);
+  expect(requests).not.toContain(modules['database-styles']);
+  await setBlocks(page, table(), { ...table(), id: 'second' });
+  await expect(page.locator('.nb-table-grid')).toHaveCount(2);
+  await expect(page.locator('.nb-table-grid').first()).toHaveCSS('table-layout', 'fixed');
+  expect(await count()).toBe(2);
+  await setBlocks(page, database, table());
+  await expect(page.locator('.nb-db')).toHaveCSS('margin-top', '8px');
+  expect(await count()).toBe(3);
+  await page.evaluate(() => window.liteEditor.destroy());
+  expect(await count()).toBe(0);
+});

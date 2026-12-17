@@ -23,15 +23,30 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 | Entry | Initial editor | First table | First database | All chunks |
 | --- | ---: | ---: | ---: | ---: |
 | Full at `76e7f1e` | 121,443 | 0 | 0 | 124,988 |
-| Full after the changes | 123,459 | 0 | 0 | 125,496 |
+| Full at `1aef49c` | 123,459 | 0 | 0 | 125,496 |
+| Full with split styles | 124,247 | 0 | 0 | 126,285 |
 | Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
-| Lite after the changes | 80,458 | 14,909 | 37,250 | 128,681 |
+| Lite at `1aef49c` | 80,458 | 14,909 | 37,250 | 128,681 |
+| Lite with split styles | 75,707 | 16,370 | 42,317 | 130,457 |
 
-Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 81,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views, database popovers and database DOM helpers stay out of the initial lite download.
+Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 77,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views and their dedicated styles, database popovers and database DOM helpers stay out of the initial lite download.
 
-The lite entry saves 34.8% on startup versus the full entry. Loading every chunk costs 2.5% more. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
+The lite entry saves 39.1% on startup versus the full entry. Loading every chunk costs 3.3% more. Compared with `1aef49c`, the first download shrinks by 4,751 bytes and the total increases by 1,776 bytes. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
 
 Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, printing offscreen and pending blocks, editing, recovery, undo during loading, destruction and coexistence with the full editor.
+
+## Large document comparisons
+
+Run `pnpm build` in the reference and candidate checkouts. From the candidate root, use
+`CHROME=1 node scripts/benchmark-scale.mjs /path/to/reference` for installed Chrome.
+Omit `CHROME` for Playwright Chromium. The script loads each standalone editor
+and bundles the corresponding compiled core and Yjs modules in memory. It runs
+two warmups per checkout, then alternates which checkout goes first over six rounds
+of five samples. It reports p50 and p95 in milliseconds and the count of move
+patches for one rotation. Selection measures the editor call, removal and diff
+measure model work, and the Yjs case includes the local transaction and snapshot
+rebuild without network transport. These measurements complement the strict
+same-ID update check.
 
 ## Browser regression tests
 
