@@ -117,7 +117,20 @@ pnpm bench
 pnpm bench:check
 ```
 
-The script starts or reuses the browser fixture. It primes the editor at each size, then measures the median of five same-ID `setDoc` calls, ending when the setter returns. The larger fixtures use the default virtual window. Strict mode enforces these absolute limits and flags a slowdown greater than 50% where [perf-baseline.json](../benchmarks/perf-baseline.json) contains a reference value.
+The script primes the editor at each size, then measures the median of five same-ID `setDoc` calls, ending when the setter returns. The larger fixtures use the default virtual window. Strict mode enforces the absolute limits below and independently rejects a slowdown greater than 50%.
+
+GitHub Actions builds the reference revision from a separate archive with its own frozen lockfile on the same runner. Pull requests use the PR base SHA. Branch pushes use the default branch. A push to the default branch uses its tip before the push. A manual run on the default branch uses the first parent.
+
+Both production bundles run in separate pages of the same Chromium instance with the same fixture and input generator. Six rounds alternate which page goes first. Each side uses the median of its six round medians for both checks. A missing reference build or measurement fails the comparison. The absolute 10,000-block limit stays at 15 ms even on a slow runner.
+
+To reproduce the comparison locally, build the candidate and supply a Git revision available in the local checkout.
+
+```bash
+pnpm build
+bash scripts/bench-compare.sh origin/main
+```
+
+Standalone `pnpm bench` runs without a reference build use [perf-baseline.json](../benchmarks/perf-baseline.json) for local comparisons. GitHub Actions does not use those machine-specific timings.
 
 | Top-level blocks | 200 | 1,000 | 3,000 | 10,000 |
 | --- | ---: | ---: | ---: | ---: |
