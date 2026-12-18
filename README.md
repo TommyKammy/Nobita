@@ -180,6 +180,7 @@ For remote selections, pass `awarenessPresence(awareness, user)` to the Yjs adap
 ## Compatibility and data ownership
 
 - Store Nobita JSON (`Doc.version = 1`) for full fidelity. Unversioned documents still load. Preserve the original bytes if a newer version is rejected. HTML and Markdown are export formats.
+- Markdown exports use variable-length backtick delimiters. Test both preview and published views with the [Markdown compatibility guide](docs/markdown-compatibility.md) and [JSON examples](docs/fixtures/markdown-code.json).
 - The host manages autosave, conflict handling, backups, media policy and collaboration transport. Keep peers on matching adapter versions. [Public API and versioning](docs/public-api.md#versioning-rules)
 - v0.1.0 was exercised with desktop Chrome and Chromium plus Firefox and WebKit smoke tests. Check system IMEs, mobile input and assistive technology in your host application.
 - Large ungrouped tables are windowed. Grouped tables and boards mount every expanded row or card. Measure large groups and long collaborative text replacements with your own data.
