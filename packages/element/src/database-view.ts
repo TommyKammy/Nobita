@@ -1,3 +1,6 @@
+import {
+  checkboxField, pickerField, textField, updateButton, updateTextField, valueField,
+} from './database-fields.js';
 import { DatabaseQuery, databaseStructureKey } from './database-query.js';
 import { windowThreshold, ViewList, type Viewport } from './virtualizer.js';
 export { styles } from './database-styles.js';
@@ -6,7 +9,6 @@ import {
   clearDatabaseColumnCells,
   cloneDatabaseCell as cloneCell,
   DatabaseEvalContext,
-  databaseCellDisplay,
   type DatabaseResolver,
   type DatabaseTarget,
   cloneRuns,
@@ -26,7 +28,6 @@ import {
   MIN_DATABASE_COLUMN_WIDTH,
   parseInlineRuns,
   plainText,
-  runsLength,
   safeImageSrc,
 } from '@nobita/core';
 import type {
@@ -48,18 +49,11 @@ import { iconSpan } from './icons.js';
 import { parseTsv, tsvCell } from './tsv.js';
 import type { BlockHost } from './bridge.js';
 import {
-  type CellKind,
   type CellNodes,
   DATABASE_ROWS_MIME,
   FILTER_LABELS,
   TYPE_ICON,
-  applyFilesLabel,
-  applyImageLabel,
-  applyMultiLabel,
-  applyPeopleLabel,
   applyProgressState,
-  applySelectLabel,
-  attachNumberInput,
   btn,
   copyCells,
   caretAtBoundary,
@@ -73,16 +67,10 @@ import {
   mergeOrder,
   parseProgressValue,
   pruneRowIdsFromViews,
-  readCellRuns,
   removeColumnFromView,
-  renderTextCellContent,
-  runsSignature,
   seedGroupSettings,
-  selectionOffsets,
-  setSelectionOffsets,
   shortcutTag,
   withText,
-  isComputedColumn,
 } from './database-dom.js';
 import { DatabaseBoardController } from './database-board.js';
 import { DatabaseDetailController } from './database-detail.js';
@@ -157,7 +145,7 @@ export class DatabaseView {
   #fillHandleRaf: number | null = null;
   #visibleKey = '';
   #suppressClick = false;
-  #instanceId = createId('db');
+  readonly instanceId = createId('db');
   #searchQuery = '';
   #searchOpen = false;
   #narrowSearchMedia: MediaQueryList | null = null;
@@ -192,6 +180,23 @@ export class DatabaseView {
     this.#clearNarrowSearch();
   };
 
+  // Pass the view itself to the internal controllers. Each controller sees
+  // only its own Pick of live state and commands, with no forwarding closures.
+  get host() { return this.#host; }
+  get t() { return this.#host.t; }
+  get query() { return this.#query; }
+  get popovers() { return this.#popovers; }
+  get richText() { return this.#richText; }
+  get data() { return this.#data; }
+  get readonly() { return this.#readonly; }
+  getEventsSignal() { return this.#events.signal; }
+  getContentSignal() { return this.#contentEvents.signal; }
+  getSyncedData() { return this.#syncedData; }
+  getScrollElement() { return this.#scrollElement; }
+  clearSelectedRow(id: string) { this.#selectedRows.delete(id); }
+  setPendingBoardFocus(id: string) { this.#pendingBoardFocus = id; }
+  openDetailPanel(id: string) { this.#detail.open(id); }
+
   get localState() {
     return { query: this.#searchQuery, open: this.#searchOpen, view: this.#readonlyActiveViewId,
       groups: this.#groupOverrides, filters: this.#filterBarOpen };
@@ -223,107 +228,17 @@ export class DatabaseView {
     this.element.tabIndex = -1;
     this.element.dataset.readonly = String(this.#readonly);
 
-    const resolvePage = (pageId: string): PageInfo | null =>
-      this.#host.resolvePage?.(pageId) ?? null;
-
     this.#richText = new DatabaseRichTextController({
       t: host.t,
       rootElement: this.element,
       getDetailElement: () => this.#detail.element,
       isReadonly: () => this.#readonly,
       getSignal: () => this.#events.signal,
-      resolvePage,
+      resolvePage: pageId => host.resolvePage?.(pageId) ?? null,
     });
-    const baseCtx = {
-      t: host.t,
-      rootElement: this.element,
-      getReadonly: () => this.#readonly,
-      getData: () => this.#data,
-      activeView: () => this.#query.activeView,
-      visibleColumns: (view?: DatabaseViewConfig) => this.#query.visibleColumns(view),
-      titleColumn: (view?: DatabaseViewConfig) => this.#query.titleColumn(view),
-      currentCell: (rowId: string, columnId: string) => this.#currentCell(rowId, columnId),
-      commitCell: (
-        rowId: string,
-        colId: string,
-        cell: DatabaseCell,
-        key?: string
-      ) => this.#commitCell(rowId, colId, cell, key),
-      history: (redo: boolean) => this.#history(redo),
-      richText: this.#richText,
-      mediaUrl: host.mediaUrl,
-      resolvePage,
-    };
-    this.#board = new DatabaseBoardController({
-      ...baseCtx,
-      instanceId: this.#instanceId,
-      getSyncedData: () => this.#syncedData,
-      getScrollElement: () => this.#scrollElement,
-      getContentSignal: () => this.#contentEvents.signal,
-      views: () => this.#query.views,
-      groupsFor: view => this.#query.groupsFor(view),
-      commit: (next, options) => this.#host.commit(next, options),
-      commitDeletedRows: ids => this.#commitDeletedRows(ids),
-      clearSelectedRow: id => this.#selectedRows.delete(id),
-      setPendingBoardFocus: id => {
-        this.#pendingBoardFocus = id;
-      },
-      render: () => this.render(),
-      openDetailPanel: rowId => this.#detail.open(rowId),
-      openRowPopover: (rowId, anchor) => this.#popovers.openRowPopover(rowId, anchor),
-      showPopover: (anchor, content) => this.#popovers.showPopover(anchor, content),
-      closePopover: () => this.#popovers.closePopover(),
-    });
-    this.#detail = new DatabaseDetailController({
-      ...baseCtx,
-      databaseId: host.databaseId,
-      navigationRows: view => this.#navigationRows(view),
-      commitTextRuns: (rowId, colId, runs, key) =>
-        this.#commitTextRuns(rowId, colId, runs, key),
-      commitRowPage: (rowId, runs, key) => this.#commitRowPage(rowId, runs, key),
-      openAddPropertyMenu: anchor => this.#popovers.openAddPropertyMenu(anchor),
-      openFilesPopover: (colId, rowId, anchor) =>
-        this.#popovers.openFilesPopover(colId, rowId, anchor),
-      openComputed: (columnId,anchor,rowId) => { void this.#popovers.openComputed(columnId,anchor,rowId); },
-      openPeoplePopover: (colId, rowId, anchor) =>
-        this.#popovers.openPeoplePopover(colId, rowId, anchor),
-      openImagePopover: (colId, rowId, anchor) =>
-        this.#popovers.openImagePopover(colId, rowId, anchor),
-    });
-    this.#popovers = new DatabasePopoversController({
-      ...baseCtx,
-      host,
-      getEventsSignal: () => this.#events.signal,
-      getUploadImage: () => this.#host.uploadImage,
-      views: () => this.#query.views,
-      columnStates: view => this.#query.columnStates(view),
-      viewColumns: view => this.#query.viewColumns(view),
-      rowMoves: (id, anchor) => this.#rowMoves(id,
-        anchor instanceof HTMLElement ? anchor.closest<HTMLElement>('[data-group]')?.dataset.group : undefined
-      ),
-      groupsFor: view => this.#query.groupsFor(view),
-      commit: (next, options) => this.#host.commit(next, options),
-      updateActiveView: patch => this.#updateActiveView(patch),
-      patchViewColumn: (colId, patch, opts) => this.#patchViewColumn(colId, patch, opts),
-      setFilterTree: filter => this.#setFilterTree(filter),
-      setGroupProperty: (key, patch) => this.#setGroupProperty(key, patch),
-      addView: type => this.#addView(type),
-      moveView: dir => this.#moveView(dir),
-      moveGroup: (key, dir) => this.#moveGroup(key, dir),
-      moveColumn: (colId, dir) => this.#moveColumn(colId, dir),
-      duplicateColumn: colId => this.#duplicateColumn(colId),
-      deleteColumn: colId => this.#deleteColumn(colId),
-      insertColumn: (anchorId, after) => this.#insertColumn(anchorId, after),
-      commitColumnFields: (colId, name, type, optionsText, extra) =>
-        this.#commitColumnFields(colId, name, type, optionsText, extra),
-      addColumnOfType: (type, openSettings) => this.#addColumnOfType(type, openSettings),
-      addFilterForColumn: colId => this.#addFilterForColumn(colId),
-      defaultGroupColumn: () => this.#defaultGroupColumn(),
-      insertRow: (anchorId, after) => this.#insertRow(anchorId, after),
-      duplicateRow: rowId => this.#duplicateRow(rowId),
-      deleteRow: rowId => this.#deleteRow(rowId),
-      openDetailPanel: rowId => this.#detail.open(rowId),
-    });
+    this.#popovers = new DatabasePopoversController(this);
+    this.#detail = new DatabaseDetailController(this);
+    this.#board = new DatabaseBoardController(this);
 
     this.element.addEventListener('copy', this.#onCopy, true);
     this.element.addEventListener('cut', this.#onCut, true);
@@ -495,7 +410,7 @@ export class DatabaseView {
     return this.#queryCache;
   }
 
-  #updateActiveView(patch: Partial<DatabaseViewConfig>): void {
+  updateActiveView(patch: Partial<DatabaseViewConfig>): void {
     const active = this.#query.activeView;
     const views = this.#query.views.map(view => {
       if (view.id !== active.id) return view;
@@ -525,7 +440,7 @@ export class DatabaseView {
     this.#host.commit({ ...rest, views: this.#query.views, activeViewId: id });
   }
 
-  #patchViewColumn(
+  patchViewColumn(
     columnId: string,
     patch: Partial<DatabaseViewColumn>,
     options: { move?: number } = {}
@@ -540,7 +455,6 @@ export class DatabaseView {
         ...current,
         ...patch,
         id: current.id,
-        ...(patch.width !== undefined ? { width: patch.width } : {}),
       };
     }
     if (options.move) {
@@ -551,27 +465,27 @@ export class DatabaseView {
       }
     }
     const hiddenColumns = columns.filter(column => column.hide).map(column => column.id);
-    this.#updateActiveView({
+    this.updateActiveView({
       columns,
-      ...(hiddenColumns.length > 0 ? { hiddenColumns } : { hiddenColumns: [] }),
+      hiddenColumns,
     });
   }
 
-  #setFilterTree(filter: DatabaseFilterGroup): void {
+  setFilterTree(filter: DatabaseFilterGroup): void {
     const flat: DatabaseFilter[] = filter.conditions.filter(
       (item): item is DatabaseFilter => item.type !== 'group'
     );
     const view = this.#query.activeView;
     if (filter.conditions.length > 0) this.#filterBarOpen.add(view.id);
     else this.#filterBarOpen.delete(view.id);
-    this.#updateActiveView({
+    this.updateActiveView({
       filter,
       filters: flat,
       filterMode: filter.op,
     });
   }
 
-  #setGroupProperty(key: string, patch: { hide?: boolean; collapsed?: boolean }): void {
+  setGroupProperty(key: string, patch: { hide?: boolean; collapsed?: boolean }): void {
     if (this.#readonly) {
       this.#groupOverrides.set(key, {
         ...(this.#groupOverrides.get(key) ?? {}),
@@ -592,7 +506,7 @@ export class DatabaseView {
       const current = groups[index];
       if (current) groups[index] = { ...current, ...patch };
     }
-    this.#updateActiveView({ groupProperties: groups });
+    this.updateActiveView({ groupProperties: groups });
   }
 
   /** ---- rendering ---- */
@@ -744,7 +658,7 @@ export class DatabaseView {
     const viewId = this.#query.activeView.id;
     if (!this.#readonly && !this.#filterBarOpen.has(viewId)) return null;
     const bar = el('div', 'nb-db-filter-bar');
-    bar.id = `${this.#instanceId}-filters`;
+    bar.id = `${this.instanceId}-filters`;
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', this.#host.t('Active filters'));
     for (const condition of group.conditions) {
@@ -831,7 +745,7 @@ export class DatabaseView {
       if (activeFilterCount > 0) {
         const open = this.#filterBarOpen.has(viewId);
         filter.setAttribute('aria-expanded', String(open));
-        if (open) filter.setAttribute('aria-controls', `${this.#instanceId}-filters`);
+        if (open) filter.setAttribute('aria-controls', `${this.instanceId}-filters`);
         else filter.removeAttribute('aria-controls');
       }
       filter.addEventListener('click', () => {
@@ -956,7 +870,7 @@ export class DatabaseView {
     return `${base} ${count}`;
   }
 
-  #addView(type: 'table' | 'board'): void {
+  addView(type: 'table' | 'board'): void {
     if (this.#query.views.length >= 100) return;
     const view = createDatabaseView(type, this.#nextViewName(type));
     view.columns = this.#query.viewColumns().map(column => ({
@@ -964,7 +878,7 @@ export class DatabaseView {
       ...(column.width !== undefined ? { width: column.width } : {}),
     }));
     if (type === 'board') {
-      const groupBy = this.#defaultGroupColumn();
+      const groupBy = this.defaultGroupColumn();
       if (groupBy) view.groupBy = groupBy;
     }
     const views = [...this.#query.views, view];
@@ -972,7 +886,7 @@ export class DatabaseView {
     this.#host.commit({ ...rest, views, activeViewId: view.id });
   }
 
-  #moveView(direction: 1 | -1): void {
+  moveView(direction: 1 | -1): void {
     const views = this.#query.views;
     const active = this.#query.activeView;
     const index = views.findIndex(view => view.id === active.id);
@@ -1014,7 +928,7 @@ export class DatabaseView {
         toggle.append(el('span', 'nb-db-group-chevron', collapsed ? '▸' : '▾'));
         toggle.addEventListener('click', event => {
           event.stopPropagation();
-          this.#setGroupProperty(group.key, { collapsed: !collapsed });
+          this.setGroupProperty(group.key, { collapsed: !collapsed });
         }, { signal: this.#contentEvents.signal });
         const addRow = iconBtn(
           'nb-db-group-add',
@@ -1033,7 +947,7 @@ export class DatabaseView {
           addRow
         );
         heading.addEventListener('click', () => {
-          this.#setGroupProperty(group.key, { collapsed: !collapsed });
+          this.setGroupProperty(group.key, { collapsed: !collapsed });
         }, { signal: this.#contentEvents.signal });
         section.append(heading);
         if (!collapsed) {
@@ -1393,14 +1307,14 @@ export class DatabaseView {
 
   /** ---- table drag, resize, selection & sync ---- */
 
-  #history(redo: boolean): void {
+  history(redo: boolean): void {
     if (this.#readonly) return;
     if (redo) this.#host.redo();
     else this.#host.undo();
     this.#board.syncValues(true);
   }
 
-  #defaultGroupColumn(): string | undefined {
+  defaultGroupColumn(): string | undefined {
     const columns = this.#query.visibleColumns();
     return (
       columns.find(column =>
@@ -1440,7 +1354,7 @@ export class DatabaseView {
     );
   }
 
-  #moveGroup(key: string, direction: 1 | -1): void {
+  moveGroup(key: string, direction: 1 | -1): void {
     const view = this.#query.activeView;
     if (!view.groupBy) return;
     const groups = this.#query.groupsFor(view);
@@ -1454,7 +1368,7 @@ export class DatabaseView {
     const settings = view.groupProperties ?? [];
     const byKey = new Map(settings.map(group => [group.key, group]));
     const order = mergeOrder(settings.map(group => group.key), keys);
-    this.#updateActiveView({
+    this.updateActiveView({
       groupProperties: order.map(groupKey => byKey.get(groupKey) ?? { key: groupKey }),
     });
   }
@@ -1486,7 +1400,7 @@ export class DatabaseView {
     if (selected.length === 0) return;
     const ids = new Set(selected.map(row => row.id));
     for (const id of ids) this.#selectedRows.delete(id);
-    this.#commitDeletedRows(ids);
+    this.commitDeletedRows(ids);
   }
 
   #selectedVisibleRows(): DatabaseRow[] {
@@ -1501,18 +1415,18 @@ export class DatabaseView {
     return rows;
   }
 
-  #addFilterForColumn(columnId: string): void {
+  addFilterForColumn(columnId: string): void {
     const column = this.#data.columns.find(item => item.id === columnId);
     if (!column) return;
     const group = databaseFilterGroup(this.#query.activeView);
-    this.#setFilterTree({
+    this.setFilterTree({
       ...group,
       conditions: [...group.conditions, defaultFilterForColumn(column)],
     });
   }
 
-  #moveColumn(columnId: string, direction: 1 | -1): void {
-    this.#patchViewColumn(columnId, {}, { move: direction });
+  moveColumn(columnId: string, direction: 1 | -1): void {
+    this.patchViewColumn(columnId, {}, { move: direction });
   }
 
   #beginThresholdDrag(
@@ -1571,7 +1485,7 @@ export class DatabaseView {
     const [column] = columns.splice(from, 1);
     if (!column) return;
     columns.splice(to, 0, column);
-    this.#updateActiveView({ columns });
+    this.updateActiveView({ columns });
   }
 
   #beginRowDrag(event: PointerEvent, rowId: string, groupKey?: string): void {
@@ -1589,7 +1503,7 @@ export class DatabaseView {
     return undefined;
   }
 
-  #rowMoves(id: string, key?: string) {
+  rowMoves(id: string, key?: string) {
     const view = this.#query.activeView;
     const groups = view.groupBy ? this.#query.groupsFor(view) : [];
     const source = groups.find(group => key === undefined
@@ -1690,7 +1604,7 @@ export class DatabaseView {
     });
   }
 
-  #duplicateColumn(columnId: string): void {
+  duplicateColumn(columnId: string): void {
     if (this.#data.columns.length >= 200) return;
     const source = this.#data.columns.find(column => column.id === columnId);
     if (!source) return;
@@ -1746,7 +1660,7 @@ export class DatabaseView {
     else this.#cells.set(key, [nodes]);
   }
 
-  #currentCell(rowId: string, columnId: string): DatabaseCell | undefined {
+  currentCell(rowId: string, columnId: string): DatabaseCell | undefined {
     return this.#data.rows.find(row => row.id === rowId)?.cells[columnId];
   }
 
@@ -1767,7 +1681,6 @@ export class DatabaseView {
   }
 
   #syncValues(): void {
-    const root = this.element.getRootNode() as ShadowRoot;
     const prev = this.#syncedData;
     const prevColumnsSame = prev !== null && prev.columns === this.#data.columns;
     const prevRowById = prev
@@ -1791,31 +1704,7 @@ export class DatabaseView {
         if (!copies) continue;
         const value = column.type === 'checkbox' ? '' : cell?.text ?? '';
         for (const nodes of copies) {
-          if (nodes.text && !this.#richText.isComposing(nodes.text)) {
-            const target = nodes.text;
-            const updateText = (apply: () => void, nextLength: number): void => {
-              const focused = root.activeElement === target;
-              const saved = focused ? selectionOffsets(target) : null;
-              apply();
-              if (focused && saved) {
-                setSelectionOffsets(
-                  target,
-                  Math.min(saved.start, nextLength),
-                  Math.min(saved.end, nextLength)
-                );
-              }
-            };
-            const isRich = target.dataset.richText === 'true';
-            const signature = isRich ? runsSignature(cell?.runs) : '';
-            if (isRich && target.dataset.runs !== signature) {
-              const nextLength = cell?.runs ? runsLength(cell.runs) : value.length;
-              updateText(() => renderTextCellContent(target, cell, this.#host.resolvePage), nextLength);
-            } else if ((!isRich || !cell?.runs) && target.textContent !== value) {
-              updateText(() => {
-                target.textContent = value;
-              }, value.length);
-            }
-          }
+          if (nodes.text) updateTextField(this, nodes.text, cell, 'grid');
           if (nodes.input) {
             const inputValue =
               column.type === 'number' && !nodes.input.matches(':focus')
@@ -1824,7 +1713,7 @@ export class DatabaseView {
             if (nodes.input.value !== inputValue) nodes.input.value = inputValue;
           }
           if (nodes.button) {
-            this.#applyButtonLabel(nodes.button, column, cell);
+            updateButton(this, nodes.button, column, cell, 'grid');
           }
           if (nodes.progress && column.type === 'progress') {
             applyProgressState(nodes.progress, value, column.name);
@@ -1907,148 +1796,39 @@ export class DatabaseView {
       };
     }
 
-    if (column.type === 'checkbox') {
-      this.#createCheckboxCell(td, nodes, row, column, cell, signal);
-    } else if (column.type === 'progress') {
+    if (column.type === 'progress') {
       this.#createProgressCell(td, nodes, row, column, cell, signal);
-    } else if (
-      column.type === 'select' ||
-      column.type === 'multi-select' ||
-      column.type === 'files' ||
-      column.type === 'people' || isComputedColumn(column) ||
-      column.type === 'image'
-    ) {
-      this.#createPickerCell(td, nodes, row, column, cell, signal);
-    } else if (column.type === 'number' || column.type === 'date') {
-      this.#createValueCell(td, nodes, row, column, cell, signal);
     } else {
-      this.#createTextCell(td, nodes, row, column, cell, signal);
-    }
-
-    this.#registerCell(key, nodes);
-    return td;
-  }
-
-  #createCheckboxCell(
-    td: HTMLTableCellElement,
-    nodes: CellNodes,
-    row: DatabaseRow,
-    column: DatabaseColumn,
-    cell: DatabaseCell | undefined,
-    signal: AbortSignal
-  ): void {
-    const button = iconBtn('nb-db-check', 'check', column.name, {
-      disabled: this.#readonly,
-    });
-    button.setAttribute('role', 'checkbox');
-    button.setAttribute('aria-checked', String(Boolean(cell?.checked)));
-    button.addEventListener(
-      'click',
-      event => {
-        event.preventDefault();
-        const checked = button.getAttribute('aria-checked') !== 'true';
-        button.setAttribute('aria-checked', String(checked));
-        this.#commitCell(
-          row.id,
-          column.id,
-          { ...(cell?.text ? { text: cell.text } : {}), checked },
-          `db:${row.id}:${column.id}`
-        );
-      },
-      { signal }
-    );
-    button.addEventListener(
-      'keydown',
-      event => this.#onCellKeyDown(event, row.id, column.id, 'checkbox'),
-      { signal }
-    );
-    td.append(button);
-    nodes.button = button;
-  }
-
-  #applyButtonLabel(
-    button: HTMLButtonElement,
-    column: DatabaseColumn,
-    cell: DatabaseCell | undefined
-  ): void {
-    const value = cell?.text ?? '';
-    switch (column.type) {
-      case 'formula':
-        button.textContent = databaseCellDisplay(cell,'formula');
-        const failed = /^#(?:SYNTAX|REF|CYCLE|TYPE|DIV0|LIMIT)$/.test(value);
-        button.classList.toggle('nb-db-error', failed);
-        button.title = failed ? this.#host.t('Formula error ') + value : this.#host.t('Edit formula');
-        break;
-      case 'relation':
-        applyMultiLabel(this.#host.t, button, cell?.values ?? [], column.name);
-        break;
-      case 'checkbox':
-        button.setAttribute('aria-checked', String(Boolean(cell?.checked)));
-        break;
-      case 'select':
-        applySelectLabel(this.#host.t, button, value, column.options, column.name);
-        break;
-      case 'multi-select':
-        applyMultiLabel(this.#host.t, button, cell?.values ?? [], column.name);
-        break;
-      case 'files':
-        applyFilesLabel(this.#host.t, button, cell?.files ?? [], column.name);
-        break;
-      case 'people':
-        applyPeopleLabel(this.#host.t, button, cell?.people ?? [], column.name);
-        break;
-      case 'image':
-        applyImageLabel(this.#host.t, button, this.#host.mediaUrl(value, 'image'), column.name);
-        break;
-    }
-  }
-
-  #createPickerCell(
-    td: HTMLTableCellElement,
-    nodes: CellNodes,
-    row: DatabaseRow,
-    column: DatabaseColumn,
-    cell: DatabaseCell | undefined,
-    signal: AbortSignal
-  ): void {
-    const className =
-      column.type === 'select'
-        ? 'nb-db-select'
-        : column.type === 'image'
-          ? 'nb-db-select nb-db-image-cell'
-          : 'nb-db-select nb-db-multi';
-    const button = btn(className, { disabled: this.#readonly });
-    this.#applyButtonLabel(button, column, cell);
-    const open = (): void => {
-      if (isComputedColumn(column)) {
-        this.#popovers.openComputed(column.id,button,column.type === 'relation' ? row.id : undefined);
-      } else if (column.type === 'select') {
-        this.#popovers.openSelectPopover(column.id, row.id, button);
-      } else if (column.type === 'image') {
-        this.#popovers.openImagePopover(column.id, row.id, button);
-      } else if (column.type === 'multi-select') {
-        this.#popovers.openMultiSelectPopover(column.id, row.id, button);
-      } else if (column.type === 'files') {
-        this.#popovers.openFilesPopover(column.id, row.id, button);
+      let control: HTMLElement;
+      let open: (() => void) | undefined;
+      if (column.type === 'checkbox') {
+        control = nodes.button = checkboxField(this, row, column, signal, 'grid');
+      } else if (column.type === 'number' || column.type === 'date') {
+        control = nodes.input = valueField(this, row, column, signal, 'grid',
+          input => this.#activateCellInput(input, row.id, column.id));
+      } else if (column.type === 'text' || column.type === 'url') {
+        const text = textField(this, row, column, signal, 'grid');
+        control = nodes.text = text;
+        if (!this.#readonly) text.addEventListener('focus',
+          () => this.#activateCellInput(text, row.id, column.id), { signal });
       } else {
-        this.#popovers.openPeoplePopover(column.id, row.id, button);
+        const picker = pickerField(this, row, column, signal, 'grid');
+        control = nodes.button = picker.button;
+        open = picker.open;
       }
-    };
-    button.addEventListener('click', open, { signal });
-    button.addEventListener(
-      'keydown',
-      event => {
-        if (!(event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.shiftKey) {
+      if (!nodes.text || !this.#readonly) control.addEventListener('keydown', event => {
+        if (open && !(event.metaKey || event.ctrlKey || event.shiftKey) && event.key === 'Enter') {
           event.preventDefault();
           open();
           return;
         }
-        this.#onCellKeyDown(event, row.id, column.id, column.type as CellKind);
-      },
-      { signal }
-    );
-    td.append(button);
-    nodes.button = button;
+        this.#onCellKeyDown(event, row.id, column.id, nodes.text ? 'text' : column.type);
+      }, { signal });
+      td.append(control);
+    }
+
+    this.#registerCell(key, nodes);
+    return td;
   }
 
   #createProgressCell(
@@ -2126,17 +1906,17 @@ export class DatabaseView {
               if (finishEvent.type === 'pointercancel') {
                 applyProgressState(
                   control,
-                  this.#currentCell(row.id, column.id)?.text,
+                  this.currentCell(row.id, column.id)?.text,
                   column.name
                 );
                 return;
               }
               if (lastPct === null) return;
               const nextValue = String(lastPct);
-              if ((this.#currentCell(row.id, column.id)?.text ?? '') === nextValue) {
+              if ((this.currentCell(row.id, column.id)?.text ?? '') === nextValue) {
                 return;
               }
-              this.#commitCell(row.id, column.id, { text: nextValue }, mergeKey);
+              this.commitCell(row.id, column.id, { text: nextValue }, mergeKey);
             }
           );
         },
@@ -2145,38 +1925,25 @@ export class DatabaseView {
       control.addEventListener(
         'keydown',
         event => {
+          const { key } = event;
+          let change: DatabaseCell | undefined;
           if (!event.metaKey && !event.ctrlKey && !event.altKey) {
-            if (event.key === 'Backspace' || event.key === 'Delete') {
-              event.preventDefault();
-              event.stopPropagation();
-              this.#commitCell(row.id, column.id, {}, mergeKey);
-              return;
-            }
-            if (event.key === 'Home') {
-              event.preventDefault();
-              event.stopPropagation();
-              this.#commitCell(row.id, column.id, { text: '0' }, mergeKey);
-              return;
-            }
-            if (event.key === 'End') {
-              event.preventDefault();
-              event.stopPropagation();
-              this.#commitCell(row.id, column.id, { text: '100' }, mergeKey);
-              return;
-            }
-            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-              event.preventDefault();
-              event.stopPropagation();
-              const current =
-                parseProgressValue(this.#currentCell(row.id, column.id)?.text) ?? 0;
+            if (key === 'Backspace' || key === 'Delete') {
+              change = {};
+            } else if (key === 'Home' || key === 'End') {
+              change = { text: key === 'Home' ? '0' : '100' };
+            } else if (key === 'ArrowRight' || key === 'ArrowLeft') {
+              const current = parseProgressValue(this.currentCell(row.id, column.id)?.text) ?? 0;
               const step = event.shiftKey ? 1 : 5;
-              const next = Math.max(
-                0,
-                Math.min(100, current + (event.key === 'ArrowRight' ? step : -step))
-              );
-              this.#commitCell(row.id, column.id, { text: String(next) }, mergeKey);
-              return;
+              const next = current + (key === 'ArrowRight' ? step : -step);
+              change = { text: String(Math.max(0, Math.min(100, next))) };
             }
+          }
+          if (change) {
+            event.preventDefault();
+            event.stopPropagation();
+            this.commitCell(row.id, column.id, change, mergeKey);
+            return;
           }
           this.#onCellKeyDown(event, row.id, column.id, 'progress');
         },
@@ -2194,162 +1961,25 @@ export class DatabaseView {
     nodes.progress = control;
   }
 
-  #createValueCell(
-    td: HTMLTableCellElement,
-    nodes: CellNodes,
-    row: DatabaseRow,
-    column: DatabaseColumn,
-    cell: DatabaseCell | undefined,
-    signal: AbortSignal
-  ): void {
-    const input = el('input', 'nb-db-input');
-    input.disabled = this.#readonly;
-    input.setAttribute('aria-label', column.name);
-    if (column.type === 'number') {
-      attachNumberInput(
-        input,
-        row,
-        column,
-        signal,
-        (rId, cId) => this.#currentCell(rId, cId),
-        (rId, cId, cellData, key) => this.#commitCell(rId, cId, cellData, key),
-        () => this.#activateCellInput(input, row.id, column.id)
-      );
-    } else {
-      input.type = 'text';
-      input.placeholder = 'YYYY-MM-DD';
-      input.value = cell?.text ?? '';
-      input.addEventListener(
-        'input',
-        () => {
-          this.#commitCell(
-            row.id,
-            column.id,
-            withText(this.#currentCell(row.id, column.id), input.value),
-            `db:${row.id}:${column.id}`
-          );
-        },
-        { signal }
-      );
-      input.addEventListener(
-        'focus',
-        () => this.#activateCellInput(input, row.id, column.id),
-        { signal }
-      );
-    }
-    input.addEventListener(
-      'keydown',
-      event => this.#onCellKeyDown(event, row.id, column.id, column.type as CellKind),
-      { signal }
-    );
-    td.append(input);
-    nodes.input = input;
-  }
-
-  #createTextCell(
-    td: HTMLTableCellElement,
-    nodes: CellNodes,
-    row: DatabaseRow,
-    column: DatabaseColumn,
-    cell: DatabaseCell | undefined,
-    signal: AbortSignal
-  ): void {
-    const text = el('div', 'nb-db-text');
-    text.contentEditable = this.#readonly ? 'false' : 'true';
-    text.spellcheck = false;
-    text.dataset.placeholder = column.type === 'url' ? 'https://…' : this.#host.t('Empty');
-    text.dataset.richText = String(column.type === 'text');
-    text.setAttribute('role', 'textbox');
-    text.setAttribute('aria-label', column.name);
-    if (column.type === 'text') {
-      text.classList.add('nb-db-rich-text');
-      renderTextCellContent(text, cell, this.#host.resolvePage);
-    } else {
-      text.textContent = cell?.text ?? '';
-    }
-    if (!this.#readonly) {
-      const commitCellText = (): void => {
-        if (column.type !== 'text') {
-          const value = (text.textContent ?? '').replace(/\r?\n/gu, ' ');
-          this.#commitCell(
-            row.id,
-            column.id,
-            withText(this.#currentCell(row.id, column.id), value),
-            `db:${row.id}:${column.id}`
-          );
-          return;
-        }
-        const runs = readCellRuns(text);
-        text.dataset.runs = runsSignature(runs.some(run => run.marks) ? runs : undefined);
-        this.#commitTextRuns(row.id, column.id, runs, `db:${row.id}:${column.id}`);
-      };
-      this.#richText.attachCompositionHandlers(
-        text,
-        commitCellText,
-        signal,
-        column.type === 'text'
-      );
-      text.addEventListener(
-        'input',
-        event => {
-          if (this.#richText.isComposing(text) || (event as InputEvent).isComposing) {
-            return;
-          }
-          commitCellText();
-        },
-        { signal }
-      );
-      if (column.type === 'text') {
-        this.#richText.attachRichTextHandlers(text, signal);
-      }
-      text.addEventListener(
-        'focus',
-        () => this.#activateCellInput(text, row.id, column.id),
-        { signal }
-      );
-      text.addEventListener(
-        'keydown',
-        event => this.#onCellKeyDown(event, row.id, column.id, 'text'),
-        { signal }
-      );
-      text.addEventListener(
-        'paste',
-        event => {
-          event.preventDefault();
-          const value = (event.clipboardData?.getData('text/plain') ?? '').replace(
-            /\r?\n/gu,
-            ' '
-          );
-          if (!value) return;
-          if (column.type === 'text') this.#richText.pasteIntoRichText(text, value);
-          else this.#richText.pastePlainText(text, value);
-        },
-        { signal }
-      );
-    }
-    td.append(text);
-    nodes.text = text;
-  }
-
   /** ---- data mutations ---- */
 
-  #commitTextRuns(
+  commitTextRuns(
     rowId: string,
     columnId: string,
     runs: readonly InlineRun[],
     mergeKey?: string
   ): void {
-    const current = this.#currentCell(rowId, columnId);
+    const current = this.currentCell(rowId, columnId);
     const cell: DatabaseCell = { ...(current ?? {}) };
     const text = plainText(runs);
     if (text) cell.text = text;
     else delete cell.text;
     if (runs.some(run => run.marks)) cell.runs = cloneRuns(runs);
     else delete cell.runs;
-    this.#commitCell(rowId, columnId, cell, mergeKey);
+    this.commitCell(rowId, columnId, cell, mergeKey);
   }
 
-  #commitRowPage(rowId: string, runs: readonly InlineRun[], mergeKey?: string): void {
+  commitRowPage(rowId: string, runs: readonly InlineRun[], mergeKey?: string): void {
     const rows = this.#data.rows.map(row => {
       if (row.id !== rowId) return row;
       if (runs.length === 0) {
@@ -2361,7 +1991,7 @@ export class DatabaseView {
     this.#host.commit({ ...this.#data, rows }, mergeKey ? { mergeKey } : undefined);
   }
 
-  #commitCell(rowId: string, columnId: string, cell: DatabaseCell, mergeKey?: string): void {
+  commitCell(rowId: string, columnId: string, cell: DatabaseCell, mergeKey?: string): void {
     if (this.#data.columns.find(c=>c.id === columnId)?.type === 'formula') return;
     const rows = this.#data.rows.map(row => {
       if (row.id !== rowId) return row;
@@ -2400,22 +2030,33 @@ export class DatabaseView {
   }
 
   #addColumn(): void {
-    this.#addColumnOfType('text');
+    this.addColumnOfType('text');
   }
 
-  #addColumnOfType(type: DatabaseColumnType, openSettings = true): void {
+  addColumnOfType(type: DatabaseColumnType, openSettings = true): void {
     if (this.#readonly) return;
+    this.#insertColumn(type, null, false, openSettings);
+  }
+
+  insertColumn(anchorId: string, after: boolean): void {
+    this.#insertColumn('text', anchorId, after, true);
+  }
+
+  #insertColumn(
+    type: DatabaseColumnType, anchorId: string | null, after: boolean, openSettings: boolean
+  ): void {
     const column = createDatabaseColumn(`Column ${this.#data.columns.length + 1}`, type);
-    const view = this.#query.activeView;
-    const views = this.#query.viewsWithColumn(column.id, null, false);
+    const columns = [...this.#data.columns];
+    const index = anchorId === null ? -1 : columns.findIndex(item => item.id === anchorId);
+    columns.splice(index < 0 ? columns.length : after ? index + 1 : index, 0, column);
     this.#host.commit({
       ...this.#data,
-      columns: [...this.#data.columns, column],
-      views,
-      activeViewId: view.id,
+      columns,
+      views: this.#query.viewsWithColumn(column.id, anchorId, after),
+      activeViewId: this.#query.activeView.id,
     });
+    if (!openSettings) return;
     queueMicrotask(() => {
-      if (!openSettings) return;
       const button = this.element.querySelector<HTMLElement>(
         `th[data-column-id="${CSS.escape(column.id)}"] .nb-db-col-head`
       );
@@ -2423,7 +2064,7 @@ export class DatabaseView {
     });
   }
 
-  #commitDeletedRows(deletedIds: ReadonlySet<string>): void {
+  commitDeletedRows(deletedIds: ReadonlySet<string>): void {
     const views = this.#data.views
       ? pruneRowIdsFromViews(this.#data.views, deletedIds)
       : undefined;
@@ -2438,12 +2079,12 @@ export class DatabaseView {
     });
   }
 
-  #deleteRow(rowId: string): void {
-    this.#commitDeletedRows(new Set([rowId]));
+  deleteRow(rowId: string): void {
+    this.commitDeletedRows(new Set([rowId]));
     if (this.#active?.rowId === rowId) this.#active = null;
   }
 
-  #insertRow(anchorId: string | null, after: boolean): void {
+  insertRow(anchorId: string | null, after: boolean): void {
     const row = createDatabaseRow();
     const index = anchorId ? this.#data.rows.findIndex(item => item.id === anchorId) : -1;
     const rows = [...this.#data.rows];
@@ -2457,7 +2098,7 @@ export class DatabaseView {
     this.#host.commit({ ...this.#data, rows });
   }
 
-  #duplicateRow(rowId: string): void {
+  duplicateRow(rowId: string): void {
     const row = this.#data.rows.find(item => item.id === rowId);
     if (!row) return;
     const copy: DatabaseRow = {
@@ -2501,7 +2142,7 @@ export class DatabaseView {
     });
   }
 
-  #deleteColumn(columnId: string): void {
+  deleteColumn(columnId: string): void {
     if (this.#data.columns.length <= 1) return;
     const columns = this.#data.columns.filter(column => column.id !== columnId);
     const rows = clearDatabaseColumnCells(this.#data.rows, columnId);
@@ -2526,28 +2167,7 @@ export class DatabaseView {
     this.#host.commit(next);
   }
 
-  #insertColumn(anchorId: string, after: boolean): void {
-    const column = createDatabaseColumn(`Column ${this.#data.columns.length + 1}`);
-    const columns = [...this.#data.columns];
-    const index = columns.findIndex(item => item.id === anchorId);
-    columns.splice(index < 0 ? columns.length : after ? index + 1 : index, 0, column);
-    const view = this.#query.activeView;
-    const views = this.#query.viewsWithColumn(column.id, anchorId, after);
-    this.#host.commit({
-      ...this.#data,
-      columns,
-      views,
-      activeViewId: view.id,
-    });
-    queueMicrotask(() => {
-      const button = this.element.querySelector<HTMLElement>(
-        `th[data-column-id="${CSS.escape(column.id)}"] .nb-db-col-head`
-      );
-      if (button) this.#popovers.openColumnPopover(column.id, button);
-    });
-  }
-
-  #commitColumnFields(
+  commitColumnFields(
     columnId: string,
     name: string,
     type: DatabaseColumnType,
@@ -2585,7 +2205,7 @@ export class DatabaseView {
   /** ---- navigation ---- */
 
   #rows(): DatabaseRow[] {
-    return this.#navigationRows(this.#query.activeView);
+    return this.navigationRows(this.#query.activeView);
   }
 
   #renderedRows(view: DatabaseViewConfig = this.#query.activeView): DatabaseRow[] {
@@ -2597,7 +2217,7 @@ export class DatabaseView {
     return this.#query.rowsFor(view);
   }
 
-  #navigationRows(view: DatabaseViewConfig = this.#query.activeView): DatabaseRow[] {
+  navigationRows(view: DatabaseViewConfig = this.#query.activeView): DatabaseRow[] {
     const seen = new Set<string>();
     const rows: DatabaseRow[] = [];
     for (const row of this.#renderedRows(view)) {
@@ -2643,7 +2263,7 @@ export class DatabaseView {
     event: KeyboardEvent,
     rowId: string,
     columnId: string,
-    kind: CellKind
+    kind: DatabaseColumnType
   ): void {
     if (
       this.#richText.isComposingKey(
@@ -2671,9 +2291,7 @@ export class DatabaseView {
       event.preventDefault();
       return;
     }
-    const copies = this.#cells.get(cellKey(rowId, columnId)) ?? [];
-    const activeNode =
-      copies.find(copy => copy.td.contains(event.target as Node)) ?? copies[0];
+    const text = kind === 'text' ? (event.currentTarget as HTMLElement) : null;
     if (event.key === 'Tab') {
       this.#moveHorizontal(rowId, columnId, event.shiftKey ? -1 : 1, event);
       return;
@@ -2685,21 +2303,6 @@ export class DatabaseView {
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      if (kind === 'select') {
-        if (activeNode?.button) {
-          this.#popovers.openSelectPopover(columnId, rowId, activeNode.button);
-        }
-        return;
-      }
-      if (
-        kind === 'multi-select' ||
-        kind === 'files' ||
-        kind === 'people' ||
-        kind === 'image'
-      ) {
-        activeNode?.button?.click();
-        return;
-      }
       this.#moveVertical(rowId, columnId, 1, true);
       return;
     }
@@ -2709,29 +2312,14 @@ export class DatabaseView {
       this.#host.focusAfter();
       return;
     }
-    if (kind !== 'date' && kind !== 'number') {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        const dir = event.key === 'ArrowDown' ? 1 : -1;
-        if (
-          kind === 'text' &&
-          activeNode?.text &&
-          !caretAtBoundary(activeNode.text, dir > 0 ? 'end' : 'start')
-        ) {
-          return;
-        }
-        event.preventDefault();
-        this.#moveVertical(rowId, columnId, dir);
-      } else if (
-        (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
-        kind === 'text' &&
-        activeNode?.text
-      ) {
-        const dir = event.key === 'ArrowRight' ? 1 : -1;
-        if (!caretAtBoundary(activeNode.text, dir > 0 ? 'end' : 'start')) return;
-        event.preventDefault();
-        this.#moveHorizontal(rowId, columnId, dir);
-      }
-    }
+    if (kind === 'date' || kind === 'number') return;
+    const vertical = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+    if (!vertical && !(text && (event.key === 'ArrowLeft' || event.key === 'ArrowRight'))) return;
+    const dir = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+    if (text && !caretAtBoundary(text, dir > 0 ? 'end' : 'start')) return;
+    event.preventDefault();
+    if (vertical) this.#moveVertical(rowId, columnId, dir);
+    else this.#moveHorizontal(rowId, columnId, dir);
   }
 
   /** ---- range selection, fill handle & clipboard ---- */
@@ -3207,7 +2795,7 @@ export class DatabaseView {
     const target = event.target;
     if (
       target === this.element &&
-      handleHistoryKey(event, redo => this.#history(redo), true)
+      handleHistoryKey(event, redo => this.history(redo), true)
     ) {
       return;
     }

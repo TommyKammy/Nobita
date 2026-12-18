@@ -15,7 +15,7 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
   <img src="docs/media/nobita-mobile.png" alt="Nobita on a mobile viewport" width="280" />
 </p>
 
-- **115.7 kB gzipped** standalone ESM editor, including the document model, rich-text tables, database views and virtualized rendering.
+- **114.9 kB gzipped** standalone ESM editor, including the document model, rich-text tables, database views and virtualized rendering.
 - **Zero external runtime dependencies** for the core and standalone editor. React, Yjs and Automerge integrations are optional packages.
 - **Shadow DOM web component** — host styles cannot leak in, editor styles cannot leak out.
 - **Plain JSON documents** — persist to localStorage, IndexedDB, your API, or a file.
@@ -550,11 +550,11 @@ The following sizes are in bytes, measured on Node.js 22.23.5 using level-9 gzip
 | Artifact | Raw bytes | Gzip bytes |
 | --- | ---: | ---: |
 | Core public entry (bundled ESM) | 146,581 | 38,723 |
-| Editor ESM (`nobita.js`) | 414,793 | 115,784 |
-| Editor IIFE (`nobita.global.js`) | 415,105 | 115,936 |
+| Editor ESM (`nobita.js`) | 407,674 | 114,867 |
+| Editor IIFE (`nobita.global.js`) | 407,986 | 115,013 |
 | On-demand editor collaboration module | 10,824 | 4,246 |
 | Optional Japanese dictionary (`locales/ja.js`) | 17,199 | 5,107 |
-| Demo app main JavaScript bundle | 471,207 | 132,454 |
+| Demo app main JavaScript bundle | 463,635 | 131,446 |
 
 ## Repository layout
 

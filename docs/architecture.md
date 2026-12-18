@@ -366,6 +366,8 @@ type FilterNode =
 - Database duplication generates new row, column and view IDs. It remaps filter and formula references and redirects self-relations to the copied database.
 - The table consumes view columns in their saved order and width; the title column is explicit (`titleColumnId`) but falls back to the first column for older documents.
 
+The table and database views share cell editing helpers in `grid-dom.ts`. Keep database-only UI in `database-dom.ts` and `database-fields.ts` so opening a simple table in Lite does not download the database controls. The database grid and record page share field creation and updates. Each view owns its keyboard navigation and listener lifetime.
+
 Rendering lives in `SimpleTableView` (`packages/element/src/table-view.ts`) for simple grids and `DatabaseView` (`packages/element/src/database-view.ts`) for typed data. Both cards are `contenteditable="false"`; their cells opt back in as nested editing hosts. The body-level editor ignores events from `.nb-table` and `.nb-db`, exactly as it ignores image captions and image URL inputs. This is the same pattern as the single-editing-host design, scoped one level deeper:
 
 - The card container disables editing so the table structure cannot be typed into.

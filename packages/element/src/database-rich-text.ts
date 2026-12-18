@@ -24,7 +24,7 @@ import {
   renderRichTextRuns,
   selectionOffsets,
   setSelectionOffsets,
-} from './database-dom.js';
+} from './grid-dom.js';
 
 export interface DatabaseRichTextContext {
   readonly t: Translate;

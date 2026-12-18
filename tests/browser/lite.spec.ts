@@ -284,9 +284,14 @@ test('lite adopts styles on demand once per root and removes them on destroy', a
   await expect(page.locator('.nb-table-grid')).toHaveCount(2);
   await expect(page.locator('.nb-table-grid').first()).toHaveCSS('table-layout', 'fixed');
   expect(await count()).toBe(2);
+  expect(requests).toContain(modules['grid-dom']);
+  expect(requests).not.toContain(modules['database-dom']);
+  expect(requests).not.toContain(modules['database-fields']);
   await setBlocks(page, database, table());
   await expect(page.locator('.nb-db')).toHaveCSS('margin-top', '8px');
   expect(await count()).toBe(3);
+  expect(requests).toContain(modules['database-dom']);
+  expect(requests).toContain(modules['database-fields']);
   await page.evaluate(() => window.liteEditor.destroy());
   expect(await count()).toBe(0);
 });

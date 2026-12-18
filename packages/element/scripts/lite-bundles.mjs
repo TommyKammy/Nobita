@@ -39,7 +39,7 @@ export async function buildExample(lite, { source = false, mixed = false, react 
     sum + gzipSync(files.get(basename(path)), { level: 9 }).length, 0);
   const sizes = { initial: size(initial) };
   const modules = {};
-  for (const name of ['table-view', 'database-view', 'database-query', 'database-popovers', 'database-dom', 'table-styles', 'database-styles']) {
+  for (const name of ['table-view', 'database-view', 'database-query', 'database-popovers', 'grid-dom', 'database-dom', 'database-fields', 'table-styles', 'database-styles']) {
     const path = Object.keys(outputs).find(key => Object.entries(outputs[key].inputs)
       .some(([input, info]) => input.endsWith('/' + name + (source ? '.ts' : '.js')) && info.bytesInOutput));
     assert(path, 'Missing ' + name);
