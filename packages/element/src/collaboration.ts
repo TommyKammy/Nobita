@@ -9,19 +9,22 @@ import {
   type CompositionTarget,
   type RemoteDocUpdate,
 } from '@nobita/core';
-import { domPointToOffset, nativeSelection, offsetToDomPoint, selectionEndpoints } from './dom.js';
+import { domPointToOffset, nativeSelection, offsetToDomPoint, saveCellSelection, selectionEndpoints } from './dom.js';
 
 export function connect(
   adapter: CollaborationAdapter,
   store: EditorStore,
   root: ShadowRoot,
   overlay: HTMLElement,
-  restore: () => void
+  restore: (selection?: EditorSelection | null, repaint?: string) => void,
+  takeMarks: () => InlineMark | undefined
 ) {
   const events = new AbortController(),
     capture = { capture: true, signal: events.signal };
   let composing: CompositionTarget | null = null;
   let compositionElement: HTMLElement | null = null;
+  let restoreCell: (() => void) | undefined;
+  let initial: RemoteDocUpdate['doc'] | undefined;
   const block = (id: string) =>
     root.querySelector<HTMLElement>('[data-block-id="' + CSS.escape(id) + '"]');
   const bodyText = (id: string) =>
@@ -149,6 +152,7 @@ export function connect(
       composing = row
         ? { ...base, rowId: row, ...(col && { columnId: col }) }
         : base;
+      if (row && a !== b) restoreCell = saveCellSelection(text, { start: a, end: b });
       if (row && a === b) {
         const target = composing;
         text.dispatchEvent(
@@ -159,6 +163,11 @@ export function connect(
           })
         );
       }
+      if (!row) {
+        const marks = takeMarks();
+        if (marks && a === b) composing.pendingMarks = marks;
+      }
+      initial = adapter.getDoc();
       compositionElement = text;
       adapter.beginComposition(composing);
       event.stopPropagation();
@@ -190,7 +199,22 @@ export function connect(
         blockId: target.blockId,
         offset: target.from,
       });
-      store.applyRemote(update.doc);
+      // A native cancellation can change the DOM even when there is no
+      // new snapshot to publish. Restore both endpoints, including direction.
+      const cancelCell = !data && restoreCell;
+      restoreCell = undefined;
+      if (cancelCell) cancelCell();
+      if (data || update.doc !== initial) store.applyRemote(update.doc);
+      initial = undefined;
+      if (cancelCell) return;
+      if (!data && target.rowId === undefined) {
+        const start = { blockId: target.blockId, offset: target.from };
+        const end = { ...start, offset: target.to };
+        restore(update.historySelection === undefined
+          ? (target.backward ? { anchor: end, focus: start } : { anchor: start, focus: end })
+          : update.historySelection, target.blockId);
+        return;
+      }
       const text =
         target.rowId === undefined
           ? bodyText(point?.blockId ?? target.blockId)

@@ -550,11 +550,11 @@ The following sizes are in bytes, measured on Node.js 22.23.5 using level-9 gzip
 | Artifact | Raw bytes | Gzip bytes |
 | --- | ---: | ---: |
 | Core public entry (bundled ESM) | 146,581 | 38,723 |
-| Editor ESM (`nobita.js`) | 415,503 | 115,666 |
-| Editor IIFE (`nobita.global.js`) | 415,815 | 115,816 |
-| On-demand editor collaboration module | 10,230 | 4,042 |
+| Editor ESM (`nobita.js`) | 414,793 | 115,784 |
+| Editor IIFE (`nobita.global.js`) | 415,105 | 115,936 |
+| On-demand editor collaboration module | 10,869 | 4,265 |
 | Optional Japanese dictionary (`locales/ja.js`) | 17,199 | 5,107 |
-| Demo app main JavaScript bundle | 471,906 | 132,363 |
+| Demo app main JavaScript bundle | 471,220 | 132,457 |
 
 ## Repository layout
 

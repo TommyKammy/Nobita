@@ -935,8 +935,10 @@ export class SharedAdapter implements CollaborationAdapter {
     return { doc: this.#snapshot, remapPoint: () => caret };
   }
   cancelComposition(): RemoteDocUpdate {
+    // Reuse the relative undo endpoints to follow edits made during composition.
+    const undo = this.#composition?.history.undo;
     this.#composition = undefined;
-    return { doc: this.#snapshot };
+    return { doc: this.#snapshot, ...(undo && { historySelection: undo() }) };
   }
   setLocalPresence(p: Omit<PeerPresence, 'clientId'> | null) {
     this.presence?.publish(

@@ -28,10 +28,10 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 | Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
 | Lite at `1aef49c` | 80,458 | 14,909 | 37,250 | 128,681 |
 | Lite with split styles | 75,707 | 16,370 | 42,317 | 130,457 |
-| Full with shared host | 124,717 | 0 | 0 | 126,755 |
-| Lite with shared host | 76,397 | 16,370 | 42,873 | 131,706 |
-| React full | 125,558 | 0 | 0 | 127,596 |
-| React lite | 78,443 | 16,370 | 42,873 | 133,752 |
+| Full with shared host | 124,911 | 0 | 0 | 127,084 |
+| Lite with shared host | 76,578 | 16,289 | 42,824 | 131,976 |
+| React full | 125,732 | 0 | 0 | 127,905 |
+| React lite | 78,608 | 16,289 | 42,824 | 134,006 |
 
 Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 77,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views and their dedicated styles, database popovers and database DOM helpers stay out of the initial lite download.
 
@@ -88,6 +88,7 @@ The Vite fixture runs at `127.0.0.1:4174`. By default it exercises the editor so
 Covered today:
 
 - registered and unregistered clients exchanging custom-block JSON, renderer isolation and failure, native widget keyboard activation and clipboard round-trips. [Custom block tests](../tests/browser/custom-block.spec.ts)
+- Japanese composition in Chromium via CDP, including cancellation in paragraphs, titles and grid cells, pending formatting, peer changes and undo. The same suite checks focus after dismissing database view settings. [Japanese editing tests](../tests/browser/japanese-editing.spec.ts)
 - host slash commands, including Japanese IME confirmation, focus and undo/redo after insertion, paragraphs with text or children, stale or removed commands, conflicting block IDs and undo across peers. [Slash block tests](../tests/browser/slash-block.spec.ts)
 - partial-dictionary English fallback, per-editor isolation, Japanese IME and English slash aliases, translated actions and unchanged saved values. [Dictionary tests](../tests/browser/dictionary.spec.ts)
 - mount and document round-trip

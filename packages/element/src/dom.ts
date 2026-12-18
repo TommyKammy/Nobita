@@ -292,6 +292,52 @@ export function selectionRange(root: ShadowRoot): Range | null {
   return range;
 }
 
+export function selectionOffsets(
+  element: HTMLElement
+): { start: number; end: number } | null {
+  const range = selectionRange(element.getRootNode() as ShadowRoot);
+  if (
+    !range ||
+    !element.contains(range.startContainer) ||
+    !element.contains(range.endContainer)
+  ) {
+    return null;
+  }
+  const start = domPointToRunsOffset(element, range.startContainer, range.startOffset);
+  const end = domPointToRunsOffset(element, range.endContainer, range.endOffset);
+  return {
+    start: Math.min(start, end),
+    end: Math.max(start, end),
+  };
+}
+
+// Cancelling a replacement can leave the selected text missing in Chrome.
+// Snapshot only the edited cell, and only for nonempty selections.
+export function saveCellSelection(
+  element: HTMLElement,
+  range: { start: number; end: number } | null
+) {
+  if (!range || range.start === range.end) return;
+  const copy = element.cloneNode(true);
+  return () => {
+    element.replaceChildren(...copy.childNodes);
+    setSelectionOffsets(element, range.start, range.end);
+  };
+}
+
+export function setSelectionOffsets(
+  element: HTMLElement,
+  start: number,
+  end: number
+): void {
+  const from = Math.min(start, end);
+  const to = Math.max(start, end);
+  const startPoint = runsOffsetToDomPoint(element, from);
+  const endPoint = runsOffsetToDomPoint(element, to);
+  const selection = nativeSelection(element.getRootNode() as ShadowRoot);
+  selection?.setBaseAndExtent(startPoint.node, startPoint.offset, endPoint.node, endPoint.offset);
+}
+
 /** Place a collapsed caret at the start or end of an element's contents. */
 export function placeCaret(element: HTMLElement, at: 'start' | 'end'): void {
   const selection = nativeSelection(element.getRootNode() as ShadowRoot);

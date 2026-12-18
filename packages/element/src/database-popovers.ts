@@ -113,7 +113,10 @@ export class DatabasePopoversController {
       anchor,
       content,
       className: 'nb-db-popover',
-      onDismiss: () => this.closePopover(),
+      onDismiss: event => {
+        this.closePopover();
+        if (event && anchor instanceof HTMLElement) anchor.focus({ preventScroll: true });
+      },
       place: { align: 'start', side: 'below', gap: 6, margin: 10 },
       dismiss: { pointerTarget: document, scroll: true, dismissOnInsideScroll: false },
     });

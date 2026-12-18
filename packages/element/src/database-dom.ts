@@ -23,14 +23,14 @@ import type {
   InlineRun,
   PageInfo,
 } from '@nobita/core';
-import { el, nativeSelection, selectionRange } from './dom.js';
+import { el, selectionRange } from './dom.js';
+export { selectionOffsets, setSelectionOffsets } from './dom.js';
 import { btn } from './button.js';
 import type { IconName } from './icons.js';
 import {
   domPointToRunsOffset,
   readRunsFromDom,
   renderInlineRuns,
-  runsOffsetToDomPoint,
 } from './inline-dom.js';
 
 // Column IDs are opaque, including names inherited by ordinary objects.
@@ -325,38 +325,6 @@ export function seedGroupSettings(
         }
       : { key };
   });
-}
-
-export function selectionOffsets(
-  element: HTMLElement
-): { start: number; end: number } | null {
-  const range = selectionRange(element.getRootNode() as ShadowRoot);
-  if (
-    !range ||
-    !element.contains(range.startContainer) ||
-    !element.contains(range.endContainer)
-  ) {
-    return null;
-  }
-  const start = domPointToRunsOffset(element, range.startContainer, range.startOffset);
-  const end = domPointToRunsOffset(element, range.endContainer, range.endOffset);
-  return {
-    start: Math.min(start, end),
-    end: Math.max(start, end),
-  };
-}
-
-export function setSelectionOffsets(
-  element: HTMLElement,
-  start: number,
-  end: number
-): void {
-  const from = Math.min(start, end);
-  const to = Math.max(start, end);
-  const startPoint = runsOffsetToDomPoint(element, from);
-  const endPoint = runsOffsetToDomPoint(element, to);
-  const selection = nativeSelection(element.getRootNode() as ShadowRoot);
-  selection?.setBaseAndExtent(startPoint.node, startPoint.offset, endPoint.node, endPoint.offset);
 }
 
 export function caretAtBoundary(element: HTMLElement, side: 'start' | 'end'): boolean {

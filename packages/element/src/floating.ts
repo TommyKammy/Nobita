@@ -80,7 +80,7 @@ export function placeFloating(
 export interface DismissFloatingOptions {
   element: HTMLElement;
   trigger?: HTMLElement | null;
-  onDismiss: () => void;
+  onDismiss: (event?: KeyboardEvent) => void;
   pointerTarget?: EventTarget;
   scroll?: boolean;
   resize?: boolean;
@@ -96,7 +96,9 @@ export interface DismissFloatingOptions {
  */
 export function dismissFloating(options: DismissFloatingOptions): () => void {
   const pointerTarget = options.pointerTarget ?? window;
-  const cleanups: (() => void)[] = [];
+  const events = new AbortController();
+  const { signal } = events;
+  const capture = { signal, capture: true };
 
   const onPointer = (event: Event): void => {
     const path = event.composedPath();
@@ -108,10 +110,7 @@ export function dismissFloating(options: DismissFloatingOptions): () => void {
     }
     options.onDismiss();
   };
-  pointerTarget.addEventListener('pointerdown', onPointer, true);
-  cleanups.push(() =>
-    pointerTarget.removeEventListener('pointerdown', onPointer, true)
-  );
+  pointerTarget.addEventListener('pointerdown', onPointer, capture);
 
   if (options.scroll) {
     const onScroll = (event: Event): void => {
@@ -123,35 +122,22 @@ export function dismissFloating(options: DismissFloatingOptions): () => void {
       }
       options.onDismiss();
     };
-    window.addEventListener('scroll', onScroll, {
-      capture: true,
-      passive: true,
-    });
-    cleanups.push(() =>
-      window.removeEventListener('scroll', onScroll, { capture: true })
-    );
+    window.addEventListener('scroll', onScroll, { ...capture, passive: true });
   }
 
-  if (options.resize) {
-    const onResize = (): void => options.onDismiss();
-    window.addEventListener('resize', onResize);
-    cleanups.push(() => window.removeEventListener('resize', onResize));
-  }
+  if (options.resize) window.addEventListener('resize', () => options.onDismiss(), { signal });
 
   if (options.escape !== false) {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || imeKey(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      options.onDismiss();
+      options.onDismiss(event);
     };
-    window.addEventListener('keydown', onKeyDown, true);
-    cleanups.push(() => window.removeEventListener('keydown', onKeyDown, true));
+    window.addEventListener('keydown', onKeyDown, capture);
   }
 
-  return () => {
-    for (const cleanup of cleanups) cleanup();
-  };
+  return () => events.abort();
 }
 
 /** Attach window-level pointermove/up/cancel drag listeners scoped to `parentSignal`. */
@@ -187,7 +173,7 @@ export function openAnchoredPopover(options: {
   anchor: HTMLElement | FloatingAnchor;
   content: HTMLElement;
   className: string;
-  onDismiss: () => void;
+  onDismiss: (event?: KeyboardEvent) => void;
   place?: PlaceFloatingOptions;
   dismiss?: Omit<DismissFloatingOptions, 'element' | 'onDismiss'>;
 }): { element: HTMLElement; cleanup: () => void } {

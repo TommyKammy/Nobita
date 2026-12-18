@@ -220,6 +220,18 @@ editor reconstructs runs from the affected block with `readRunsFromDom` and
 commits the difference. During composition, input events are ignored and the
 final text is reconciled on `compositionend`.
 
+A cancelled composition can leave selected text missing from the DOM. The
+editor redraws the affected paragraph and restores the original selection.
+The shared adapters resolve both ends against peer edits. Table and database
+cells keep a DOM copy only while replacing a nonempty selection. Pending
+formatting at the caret applies to confirmed text and clears on cancellation.
+
+Title composition keeps the browser's draft visible while peer changes update
+the store. The title is a single shared string. On confirmation, the editor
+uses an unchanged suffix or prefix to locate the replacement in the latest
+title. If neither side matches, it appends the confirmed text to that title.
+Cancellation always returns to the latest stored title.
+
 Markdown shortcuts run inside `insertText`:
 
 - Block shortcuts are checked when the typed character is a space:

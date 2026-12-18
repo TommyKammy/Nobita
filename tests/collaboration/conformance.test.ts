@@ -176,6 +176,20 @@ for (const engine of ['automerge', 'yjs'])
         expect(value(b.getDoc())).toBe('Ba日b');
       }
     );
+    it('remaps both ends of a cancelled backwards composition over a peer insertion', () => {
+      const { a, b, send } = pair(engine, seed);
+      a.beginComposition({ blockId: 'a', from: 1, to: 2, backward: true });
+      edit(b, doc => { doc.blocks[0]!.text = [{ text: '他ab' }]; });
+      send();
+      const update = a.cancelComposition();
+      expect(update.doc).toEqual(b.getDoc());
+      expect(update.historySelection).toEqual({
+        anchor: { blockId: 'a', offset: 3 },
+        focus: { blockId: 'a', offset: 2 },
+      });
+      expect(a.undo()).toBe(false);
+    });
+
     it('undoes only local characters around a peer insertion and cancels composition', () => {
       const { a, b, send } = pair(engine, seed);
       edit(a, (d) => {

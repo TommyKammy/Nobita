@@ -193,7 +193,7 @@ export class BlockView {
 
     if (this.#text) {
       if (rebuild || previous.text !== block.text) {
-        this.#renderRuns();
+        this.renderRuns();
       }
     }
 
@@ -428,7 +428,7 @@ export class BlockView {
     }
   }
 
-  #renderRuns(): void {
+  renderRuns(): void {
     const text = this.#text;
     if (!text) return;
     renderInlineRuns(text, this.block.text, pageId => this.#host.pageInfo(pageId));
