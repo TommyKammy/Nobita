@@ -13,6 +13,7 @@ Use the package entry points declared in each package’s `exports` map. The cor
 | `@nobita/element` | `@nobita/element/styles` | Named `styles` CSS string for host integrations |
 | `@nobita/element` | `@nobita/element/locales/ja` | Named `ja` export with Japanese UI messages |
 | `@nobita/react` | `@nobita/react` | React wrapper around `<nobita-editor>` |
+| `@nobita/react` | `@nobita/react/lite` | React wrapper around `<nobita-editor-lite>` with on-demand table and database views |
 | `@nobita/storage` | `@nobita/storage` | Optional persistence adapters |
 | `@nobita/storage` | `@nobita/storage/sql` | SQL document store, schema and driver types |
 | `@nobita/core` | `@nobita/core/collab-runtime` | Shared adapter implementation and backend/presence contracts |
@@ -36,7 +37,7 @@ export async function startReply(people: MentionProvider) {
 }
 ```
 
-`createEditor(host, options)` returns synchronously with the same options, document model and editor methods as the main entry. The lite entry exports the types `NobitaEditor`, `NobitaOptions`, `NobitaDictionary`, `MentionItem` and `MentionProvider`. It leaves the custom element registry untouched. Hosts can also use the full entry on the same page. Wait for the lite import to resolve before mounting, since importing it never registers `<nobita-editor>`.
+`createEditor(host, options)` returns synchronously with the same options, document model and editor methods as the main entry. The lite entry exports `NobitaLiteEditorElement` for custom-element adapters and the types `NobitaEditor`, `NobitaOptions`, `NobitaDictionary`, `MentionItem`, `MentionProvider`, `CustomBlockRenderer`, `SlashBlockCommand`, `NobitaExtension` and `NobitaExtensionHost`. It leaves the custom element registry untouched. Hosts can also use the full entry on the same page. Wait for the lite import to resolve before mounting, since importing it never registers `<nobita-editor>`.
 
 Keep dynamic imports split in the host build and deploy every emitted chunk. Bundling into a single file, preloading the feature chunks, or importing the full entry eagerly can eliminate transfer savings. Common CSS, commands and document validation remain available from the start. Hosts that accept only a subset of blocks should keep their existing validation.
 
@@ -173,7 +174,7 @@ Filtering a stored image during display is silent and keeps the original documen
 `getBlockLink(blockId)`, `setMentionProvider(provider)`, `setPageProvider(provider)`,
 `setUploadImage(handler)`, `setMediaUrlSanitizer(sanitize)`, `setMediaUrlBlockedHandler(handler)`,
 `setCollaboration(adapter)`, `refreshDatabases()`, `setRelationSync(callback)`,
-`registerCustomBlock(type, renderer)`, `registerSlashBlock(command): () => void`, `destroy()`.
+`registerCustomBlock(type, renderer): () => void`, `registerSlashBlock(command): () => void`, `destroy()`.
 
 `scrollToBlock(id)` mounts and reveals a nested or top-level block without moving the caret. Its boolean result indicates whether the editor found the block. After replacing a host-provided database snapshot, call `editor.refreshDatabases()` to refresh formula and relation views. `setRelationSync(callback)` replaces the external relation callback.
 
@@ -222,7 +223,7 @@ editor.registerCustomBlock('custom:ticket', block => {
 });
 ```
 
-`registerCustomBlock(type, renderer)` registers or replaces a renderer on one editor. Each call refreshes matching mounted blocks. Renderers receive the current block, a boolean indicating read-only mode and an `AbortSignal` for this rendering. Existing two-argument callbacks can ignore the signal. Attach listeners with `{ signal }` or handle abort to release subscriptions on refresh, failed rendering, removal, virtual eviction or editor destruction. Return a DOM node or a string (displayed as text). Treat the input as immutable. Host controls should respect read-only mode and submit edits through the document store. Pass `null` to remove the renderer. For a web component, access the editor through `element.editor` after it is ready.
+`registerCustomBlock(type, renderer)` registers or replaces a renderer on one editor and returns a disposer. Call it to remove only that registration. Repeated calls and disposers from superseded registrations have no effect, even when the same renderer is registered twice. Each call refreshes matching mounted blocks. Renderers receive the current block, a boolean indicating read-only mode and an `AbortSignal` for this rendering. Existing two-argument callbacks can ignore the signal. Attach listeners with `{ signal }` or handle abort to release subscriptions on refresh, failed rendering, removal, virtual eviction or editor destruction. Return a DOM node or a string (displayed as text). Treat the input as immutable. Host controls should respect read-only mode and submit edits through the document store. Pass `null` to remove the renderer. For a web component, access the editor through `element.editor` after it is ready.
 
 Register a `SlashBlockCommand` on the same editor. Users can type `/案件` or `/ticket` and choose **案件カード**.
 
@@ -239,7 +240,7 @@ const unregister = editor.registerSlashBlock({
 });
 ```
 
-The host supplies localized labels and search terms. The synchronous factory runs on selection and should return a new custom block with fresh IDs and no side effects. In a childless paragraph containing only the slash query, selecting the command inserts the card at that position and focuses the empty paragraph immediately after it. Undo restores the empty paragraph. Registering the same ID replaces its command. Calling the returned disposer removes only that registration. Changing registrations dismisses an open slash menu.
+The host supplies localized labels and search terms. Registration copies the keyword list. The synchronous factory runs on selection and should return a new custom block with fresh IDs and no side effects. In a childless paragraph containing only the slash query, selecting the command inserts the card at that position and focuses the empty paragraph immediately after it. Undo restores the empty paragraph. Registering the same ID replaces its command. Calling the returned disposer removes only that registration. Changing registrations dismisses an open slash menu.
 
 The runnable example renders an editable form. Submitting the ticket number and status uses one `editor.store.update` call, and `onChange` saves the resulting JSON to localStorage. Open the same document in unregistered mode, edit a neighboring paragraph, and reload in registered mode to verify the card fields survive. [Run the ticket card example](../examples/ticket-card/README.md) · [Host implementation](../examples/ticket-card/host.js)
 
@@ -295,13 +296,18 @@ Await `editor.setCollaboration(adapter)` to attach and `editor.setCollaboration(
 
 ## `@nobita/react`
 
-Stable exports:
+Choose `@nobita/react` for synchronous views or `@nobita/react/lite` for deferred table and database views. The lite entry registers `<nobita-editor-lite>` and needs ESM splitting with all emitted chunks served. Import the component and handle type from the same entry. Both entries export the following names.
 
 - `NobitaEditor` component
 - `NobitaEditorProps`
 - `NobitaReactHandle`
+- `NobitaExtension` and `NobitaExtensionHost`
 
-The wrapper sets the media policy before the controlled document. Pass `sanitizeMediaUrl` and `onBlockedMediaUrl` as props. React 19 can also supply the initial `dictionary` and `virtualize` properties. Remount the wrapper to change those settings. The wrapper uses the full editor. For on-demand views, mount the imperative lite entry in a host ref and call `destroy()` in the effect cleanup. The wrapper accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Call `ref.current?.refreshDatabases()` when an external snapshot changes. With a custom element, use `element.editor?.refreshDatabases()`.
+The optional `extensions` prop is a stable array of installers. Each installer receives the editor and returns a cleanup function. The host type exposes `t`, `doc`, `readonly`, `focus`, `scrollToBlock`, both registration methods, and `store.doc` and `store.subscribe`. This is a TypeScript integration surface. Extensions run as trusted host code. The wrapper installs them before applying the initial document, removes them in reverse order on unmount, and reinstalls them when the array identity changes. [Example](../packages/react/README.md)
+
+Return the same `Doc` from `onChange` to avoid serialization. If a parent uses strings, returning `JSON.stringify(doc)` for the current emitted document preserves selection and history. Reformatted JSON or a new document object is treated as a replacement.
+
+The wrapper sets the media policy before the controlled document. Pass `sanitizeMediaUrl` and `onBlockedMediaUrl` as props. React 19 can also supply the initial `dictionary` and `virtualize` properties. Remount the wrapper to change those settings. The wrapper accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Changing `resolveDatabase` refreshes database views. Changing only the target picker or relation callback does not. Call `ref.current?.refreshDatabases()` when an external snapshot changes behind a stable resolver. With a custom element, use `element.editor?.refreshDatabases()`.
 
 ## `@nobita/storage`
 

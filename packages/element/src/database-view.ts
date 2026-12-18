@@ -1,3 +1,4 @@
+import { DatabaseQuery, databaseStructureKey } from './database-query.js';
 import { windowThreshold, ViewList, type Viewport } from './virtualizer.js';
 export { styles } from './database-styles.js';
 import type { Translate } from './dictionary.js';
@@ -18,12 +19,8 @@ import {
   databaseFilterGroup,
   databaseSorts,
   databaseStatValue,
-  databaseTitleColumn,
   databaseView,
   databaseViewColumnStates,
-  databaseViews,
-  databaseVisibleColumns,
-  filteredDatabaseRows,
   groupFilteredDatabaseRows,
   MAX_DATABASE_COLUMN_WIDTH,
   MIN_DATABASE_COLUMN_WIDTH,
@@ -31,7 +28,6 @@ import {
   plainText,
   runsLength,
   safeImageSrc,
-  searchDatabaseRows,
 } from '@nobita/core';
 import type {
   DatabaseCell,
@@ -149,19 +145,7 @@ export class DatabaseView {
   #globalEvents = new AbortController();
   #readonlyActiveViewId: string | null = null;
   #groupOverrides = new Map<string, { hide?: boolean; collapsed?: boolean }>();
-  #groupOverrideVersion = 0;
-  #queryCache: {
-    data: DatabaseData;
-    searchQuery: string;
-    readonly: boolean;
-    readonlyActiveViewId: string | null;
-    overrideVersion: number;
-    views: (DatabaseViewConfig & { id: string; name: string })[];
-    activeView: DatabaseViewConfig & { id: string; name: string };
-    rowsByViewId: Map<string, { filtered: DatabaseRow[]; matched: DatabaseRow[] }>;
-    groupsByViewId: Map<string, ReturnType<typeof groupFilteredDatabaseRows>>;
-    statesByViewId: Map<string, ReturnType<typeof databaseViewColumnStates>>;
-  } | null = null;
+  #queryCache: DatabaseQuery | null = null;
   #filterBarOpen = new Set<string>();
   #dragSelect: {
     anchorRowId: string;
@@ -255,9 +239,9 @@ export class DatabaseView {
       rootElement: this.element,
       getReadonly: () => this.#readonly,
       getData: () => this.#data,
-      activeView: () => this.#activeView(),
-      visibleColumns: (view?: DatabaseViewConfig) => this.#visibleColumns(view),
-      titleColumn: (view?: DatabaseViewConfig) => this.#titleColumn(view),
+      activeView: () => this.#query.activeView,
+      visibleColumns: (view?: DatabaseViewConfig) => this.#query.visibleColumns(view),
+      titleColumn: (view?: DatabaseViewConfig) => this.#query.titleColumn(view),
       currentCell: (rowId: string, columnId: string) => this.#currentCell(rowId, columnId),
       commitCell: (
         rowId: string,
@@ -276,8 +260,8 @@ export class DatabaseView {
       getSyncedData: () => this.#syncedData,
       getScrollElement: () => this.#scrollElement,
       getContentSignal: () => this.#contentEvents.signal,
-      views: () => this.#views(),
-      groupsFor: view => this.#groupsFor(view),
+      views: () => this.#query.views,
+      groupsFor: view => this.#query.groupsFor(view),
       commit: (next, options) => this.#host.commit(next, options),
       commitDeletedRows: ids => this.#commitDeletedRows(ids),
       clearSelectedRow: id => this.#selectedRows.delete(id),
@@ -311,13 +295,13 @@ export class DatabaseView {
       host,
       getEventsSignal: () => this.#events.signal,
       getUploadImage: () => this.#host.uploadImage,
-      views: () => this.#views(),
-      columnStates: view => this.#columnStates(view),
-      viewColumns: view => this.#viewColumns(view),
+      views: () => this.#query.views,
+      columnStates: view => this.#query.columnStates(view),
+      viewColumns: view => this.#query.viewColumns(view),
       rowMoves: (id, anchor) => this.#rowMoves(id,
         anchor instanceof HTMLElement ? anchor.closest<HTMLElement>('[data-group]')?.dataset.group : undefined
       ),
-      groupsFor: view => this.#groupsFor(view),
+      groupsFor: view => this.#query.groupsFor(view),
       commit: (next, options) => this.#host.commit(next, options),
       updateActiveView: patch => this.#updateActiveView(patch),
       patchViewColumn: (colId, patch, opts) => this.#patchViewColumn(colId, patch, opts),
@@ -400,7 +384,7 @@ export class DatabaseView {
       prev.rows.length === data.rows.length &&
       prev.rows.every((row, index) => row.id === data.rows[index]?.id);
     if (sameStructure) {
-      const activeView = this.#activeView();
+      const activeView = this.#query.activeView;
       const plainTableOrder =
         activeView.type === 'table' &&
         !activeView.groupBy &&
@@ -412,7 +396,7 @@ export class DatabaseView {
         this.#syncValues();
         return;
       }
-      const visibleKey = this.#visibleKeyFor();
+      const visibleKey = this.#query.visibleKeyFor();
       if (visibleKey !== this.#visibleKey) {
         this.render();
       } else {
@@ -420,8 +404,8 @@ export class DatabaseView {
       }
       return;
     }
-    const nextKey = this.#keyFor(data);
-    const visibleKey = this.#visibleKeyFor();
+    const nextKey = databaseStructureKey(data, this.#readonly);
+    const visibleKey = this.#query.visibleKeyFor();
     if (nextKey !== this.#structureKey || visibleKey !== this.#visibleKey) {
       this.render();
     } else {
@@ -436,7 +420,7 @@ export class DatabaseView {
       this.#readonlyActiveViewId = null;
       if (this.#groupOverrides.size > 0) {
         this.#groupOverrides.clear();
-        this.#groupOverrideVersion += 1;
+        this.#queryCache = null;
       }
     }
     if (readonly) this.#detail.close({ restoreFocus: false });
@@ -445,9 +429,9 @@ export class DatabaseView {
   }
 
   focusFirstCell(): void {
-    const rows = this.#rowsFor(this.#activeView());
+    const rows = this.#query.rowsFor();
     const row = rows[0];
-    const column = this.#visibleColumns(this.#activeView())[0];
+    const column = this.#query.visibleColumns()[0];
     if (!row || !column) {
       if (this.#readonly) return;
       if (this.#data.columns.length === 0) this.#addColumn();
@@ -498,56 +482,22 @@ export class DatabaseView {
 
   /** ---- query & view state ---- */
 
-  #ensureQueryCache() {
-    const readonlyActiveViewId = this.#readonly ? this.#readonlyActiveViewId : null;
-    if (
-      this.#queryCache &&
-      this.#queryCache.data === this.#data &&
-      this.#queryCache.searchQuery === this.#searchQuery &&
-      this.#queryCache.readonly === this.#readonly &&
-      this.#queryCache.readonlyActiveViewId === readonlyActiveViewId &&
-      this.#queryCache.overrideVersion === this.#groupOverrideVersion
-    ) {
-      return this.#queryCache;
+  get #query(): DatabaseQuery {
+    const overrides = this.#readonly ? this.#groupOverrides : null;
+    const current = this.#queryCache;
+    if (current && current.data === this.#data && current.searchQuery === this.#searchQuery &&
+        current.readonlyActiveViewId === this.#readonlyActiveViewId && current.overrides === overrides) {
+      return current;
     }
-    const views = databaseViews(this.#data).map((view, index) => ({
-      ...view,
-      id: view.id ?? (index === 0 ? 'view-default' : `view-${index}`),
-      name: view.name ?? (view.type === 'board' ? 'Board' : 'Table'),
-      filters: view.filters ?? [],
-    }));
-    const activeView =
-      (readonlyActiveViewId !== null
-        ? views.find(view => view.id === readonlyActiveViewId)
-        : undefined) ??
-      views.find(view => view.id === this.#data.activeViewId) ??
-      views[0]!;
-    this.#queryCache = {
-      data: this.#data,
-      searchQuery: this.#searchQuery,
-      readonly: this.#readonly,
-      readonlyActiveViewId,
-      overrideVersion: this.#groupOverrideVersion,
-      views,
-      activeView,
-      rowsByViewId: new Map(),
-      groupsByViewId: new Map(),
-      statesByViewId: new Map(),
-    };
+    this.#queryCache = new DatabaseQuery(
+      this.#data, this.#searchQuery, this.#readonlyActiveViewId, overrides, this.#host.t
+    );
     return this.#queryCache;
   }
 
-  #views(): (DatabaseViewConfig & { id: string; name: string })[] {
-    return this.#ensureQueryCache().views;
-  }
-
-  #activeView(): DatabaseViewConfig & { id: string; name: string } {
-    return this.#ensureQueryCache().activeView;
-  }
-
   #updateActiveView(patch: Partial<DatabaseViewConfig>): void {
-    const active = this.#activeView();
-    const views = this.#views().map(view => {
+    const active = this.#query.activeView;
+    const views = this.#query.views.map(view => {
       if (view.id !== active.id) return view;
       const next: DatabaseViewConfig & { id: string; name: string } = {
         ...view,
@@ -565,49 +515,14 @@ export class DatabaseView {
   }
 
   #setActiveView(id: string): void {
-    if (id === this.#activeView().id) return;
+    if (id === this.#query.activeView.id) return;
     if (this.#readonly) {
       this.#readonlyActiveViewId = id;
       this.render();
       return;
     }
     const { view: _legacyView, sort: _legacySort, ...rest } = this.#data;
-    this.#host.commit({ ...rest, views: this.#views(), activeViewId: id });
-  }
-
-  #viewColumns(view: DatabaseViewConfig = this.#activeView()): DatabaseViewColumn[] {
-    return this.#columnStates(view).map(item => {
-      const column: DatabaseViewColumn = { id: item.column.id, width: item.width };
-      if (item.hide) column.hide = true;
-      if (item.stat) column.stat = item.stat;
-      return column;
-    });
-  }
-
-  #viewsWithColumn(
-    columnId: string,
-    anchorId: string | null,
-    after: boolean,
-    width = 180,
-    copyFromId?: string
-  ): DatabaseViewConfig[] {
-    return this.#views().map(view => {
-      const columns = this.#viewColumns(view);
-      if (columns.some(column => column.id === columnId)) return view;
-      let index = anchorId
-        ? columns.findIndex(column => column.id === anchorId)
-        : columns.length;
-      if (index < 0) index = columns.length;
-      else if (after) index += 1;
-      const template = copyFromId
-        ? columns.find(column => column.id === copyFromId)
-        : undefined;
-      columns.splice(index, 0, {
-        ...(template ?? { id: columnId, width }),
-        id: columnId,
-      });
-      return { ...view, columns };
-    });
+    this.#host.commit({ ...rest, views: this.#query.views, activeViewId: id });
   }
 
   #patchViewColumn(
@@ -615,8 +530,8 @@ export class DatabaseView {
     patch: Partial<DatabaseViewColumn>,
     options: { move?: number } = {}
   ): void {
-    const view = this.#activeView();
-    const columns = this.#viewColumns(view);
+    const view = this.#query.activeView;
+    const columns = this.#query.viewColumns(view);
     const index = columns.findIndex(column => column.id === columnId);
     if (index < 0) return;
     const current = columns[index];
@@ -646,7 +561,7 @@ export class DatabaseView {
     const flat: DatabaseFilter[] = filter.conditions.filter(
       (item): item is DatabaseFilter => item.type !== 'group'
     );
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     if (filter.conditions.length > 0) this.#filterBarOpen.add(view.id);
     else this.#filterBarOpen.delete(view.id);
     this.#updateActiveView({
@@ -662,14 +577,14 @@ export class DatabaseView {
         ...(this.#groupOverrides.get(key) ?? {}),
         ...patch,
       });
-      this.#groupOverrideVersion += 1;
+      this.#queryCache = null;
       this.render();
       return;
     }
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     const groups = seedGroupSettings(
       view.groupProperties ?? [],
-      this.#groupsFor(view).map(group => group.key)
+      this.#query.groupsFor(view).map(group => group.key)
     );
     if (!groups.some(group => group.key === key)) groups.push({ key });
     const index = groups.findIndex(group => group.key === key);
@@ -678,134 +593,6 @@ export class DatabaseView {
       if (current) groups[index] = { ...current, ...patch };
     }
     this.#updateActiveView({ groupProperties: groups });
-  }
-
-  #columnStates(
-    view: DatabaseViewConfig = this.#activeView()
-  ): ReturnType<typeof databaseViewColumnStates> {
-    const cache = this.#ensureQueryCache();
-    const key = view.id ?? '';
-    const cached = cache.statesByViewId.get(key);
-    if (cached) return cached;
-    const result = databaseViewColumnStates(this.#data, view);
-    cache.statesByViewId.set(key, result);
-    return result;
-  }
-
-  #visibleColumns(view: DatabaseViewConfig = this.#activeView()): DatabaseColumn[] {
-    return databaseVisibleColumns(this.#data, view);
-  }
-
-  #titleColumn(view: DatabaseViewConfig = this.#activeView()): DatabaseColumn | undefined {
-    return databaseTitleColumn(this.#data, view);
-  }
-
-  #queryRows(view: DatabaseViewConfig) {
-    const cache = this.#ensureQueryCache();
-    const key = view.id ?? '';
-    const cached = cache.rowsByViewId.get(key);
-    if (cached) return cached;
-    const filtered = filteredDatabaseRows(this.#data, view);
-    const matched =
-      this.#searchQuery.trim().length > 0
-        ? searchDatabaseRows(this.#data, filtered, this.#searchQuery)
-        : filtered;
-    const result = { filtered, matched };
-    cache.rowsByViewId.set(key, result);
-    return result;
-  }
-
-  #rowsFor(view: DatabaseViewConfig = this.#activeView()): DatabaseRow[] {
-    return this.#queryRows(view).matched;
-  }
-
-  #groupsFor(
-    view: DatabaseViewConfig = this.#activeView()
-  ): ReturnType<typeof groupFilteredDatabaseRows> {
-    const cache = this.#ensureQueryCache();
-    const key = view.id ?? '';
-    const cached = cache.groupsByViewId.get(key);
-    if (cached) return cached;
-    const { filtered, matched } = this.#queryRows(view);
-    const allowed = matched !== filtered
-      ? new Set(matched.map(row => row.id))
-      : null;
-    const hasOverrides = this.#readonly && this.#groupOverrides.size > 0;
-    const baseGroups = groupFilteredDatabaseRows(this.#data, view, filtered);
-    const groupedColumn = this.#data.columns.find(column => column.id === view.groupBy);
-    for (const group of baseGroups) {
-      if (!groupedColumn || groupedColumn.type === 'checkbox' || !group.key) {
-        group.label = this.#host.t(group.label);
-      }
-    }
-    const groups =
-      allowed || hasOverrides
-        ? baseGroups.map(group => {
-            const override = hasOverrides
-              ? this.#groupOverrides.get(group.key)
-              : undefined;
-            return {
-              ...group,
-              ...(override?.hide !== undefined ? { hidden: override.hide } : {}),
-              ...(override?.collapsed !== undefined
-                ? { collapsed: override.collapsed }
-                : {}),
-              ...(allowed
-                ? { rows: group.rows.filter(row => allowed.has(row.id)) }
-                : {}),
-            };
-          })
-        : baseGroups;
-    const result = view.hideEmptyGroups
-      ? groups.filter(group => group.rows.length > 0)
-      : groups;
-    cache.groupsByViewId.set(key, result);
-    return result;
-  }
-
-  #keyFor(data: DatabaseData): string {
-    const views = data.views ?? (data.view ? [data.view] : []);
-    return JSON.stringify({
-      readonly: this.#readonly,
-      variant: data.variant,
-      columns: data.columns.map(column => [
-        column.id,
-        column.name,
-        column.type,
-        column.options?.join('\u0001') ?? '',
-        column.data ?? null,
-      ]),
-      rows: data.rows.map(row => row.id),
-      activeViewId: data.activeViewId ?? null,
-      titleColumnId: data.titleColumnId ?? null,
-      views: views.map(view => ({
-        id: view.id ?? null,
-        name: view.name ?? null,
-        type: view.type,
-        filter: view.filter ?? null,
-        filters: view.filters,
-        filterMode: view.filterMode ?? 'and',
-        groupBy: view.groupBy ?? null,
-        groupProperties: view.groupProperties ?? [],
-        hideEmptyGroups: view.hideEmptyGroups === true,
-        sorts: view.sorts ?? (view.sort ? [view.sort] : []),
-        columns: view.columns ?? [],
-        hiddenColumns: view.hiddenColumns ?? [],
-        stats: view.stats ?? {},
-        header: view.header ?? null,
-        coverColumnId: view.coverColumnId ?? null,
-      })),
-      sort: data.sort ?? null,
-    });
-  }
-
-  #visibleKeyFor(view: DatabaseViewConfig = this.#activeView()): string {
-    if (view.type === 'board' || view.groupBy) {
-      return this.#groupsFor(view)
-        .map(group => `${group.key}:${group.rows.map(row => row.id).join(',')}`)
-        .join('\u0001');
-    }
-    return this.#rowsFor(view).map(row => row.id).join('\u0001');
   }
 
   /** ---- rendering ---- */
@@ -824,9 +611,9 @@ export class DatabaseView {
     this.#popovers.closePopover();
     this.#richText.clearPendingMarks();
     const hadFocus = this.element.contains((this.element.getRootNode() as ShadowRoot).activeElement);
-    const view = this.#activeView();
-    this.#structureKey = this.#keyFor(this.#data);
-    this.#visibleKey = this.#visibleKeyFor(view);
+    const view = this.#query.activeView;
+    this.#structureKey = databaseStructureKey(this.#data, this.#readonly);
+    this.#visibleKey = this.#query.visibleKeyFor(view);
     this.element.dataset.readonly = String(this.#readonly);
     this.element.dataset.view = view.type;
     this.element.replaceChildren();
@@ -929,7 +716,7 @@ export class DatabaseView {
   #renderContent(): void {
     const scroll = this.#scrollElement;
     if (!scroll) return;
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     this.#board.destroy();
     this.#cancelFillHandleFrame();
     this.#contentEvents.abort();
@@ -940,7 +727,7 @@ export class DatabaseView {
     this.#selectedTds.clear();
     this.#activeTds.clear();
     this.#clearRange();
-    this.#visibleKey = this.#visibleKeyFor(view);
+    this.#visibleKey = this.#query.visibleKeyFor(view);
     scroll.dataset.view = view.type;
     scroll.replaceChildren(
       view.type === 'board' ? this.#board.render(view) : this.#renderTable(view)
@@ -954,7 +741,7 @@ export class DatabaseView {
   #renderFilterBar(view: DatabaseViewConfig): HTMLElement | null {
     const group = databaseFilterGroup(view);
     if (group.conditions.length === 0) return null;
-    const viewId = this.#activeView().id;
+    const viewId = this.#query.activeView.id;
     if (!this.#readonly && !this.#filterBarOpen.has(viewId)) return null;
     const bar = el('div', 'nb-db-filter-bar');
     bar.id = `${this.#instanceId}-filters`;
@@ -991,7 +778,7 @@ export class DatabaseView {
     const bar = el('div', 'nb-db-viewbar');
     bar.setAttribute('role', 'tablist');
     bar.setAttribute('aria-label', this.#host.t('Database views'));
-    for (const item of this.#views()) {
+    for (const item of this.#query.views) {
       const button = btn('nb-db-viewtab', {
         title: item.name,
         dataset: { active: String(item.id === view.id) },
@@ -1026,7 +813,7 @@ export class DatabaseView {
 
   #renderToolButtons(view: DatabaseViewConfig, tools: HTMLElement): void {
     if (!this.#readonly) {
-      const viewId = this.#activeView().id;
+      const viewId = this.#query.activeView.id;
       const activeFilterCount = databaseFilterGroup(view).conditions.length;
       const filter = btn('nb-db-btn', {
         icon: 'filter',
@@ -1160,7 +947,7 @@ export class DatabaseView {
 
   #nextViewName(type: 'table' | 'board'): string {
     const base = type === 'board' ? 'Board' : 'Table';
-    const names = new Set(this.#views().map(view => view.name));
+    const names = new Set(this.#query.views.map(view => view.name));
     if (!names.has(base)) return base;
     let count = 2;
     while (names.has(`${base} ${count}`)) count += 1;
@@ -1168,9 +955,9 @@ export class DatabaseView {
   }
 
   #addView(type: 'table' | 'board'): void {
-    if (this.#views().length >= 100) return;
+    if (this.#query.views.length >= 100) return;
     const view = createDatabaseView(type, this.#nextViewName(type));
-    view.columns = this.#viewColumns().map(column => ({
+    view.columns = this.#query.viewColumns().map(column => ({
       id: column.id,
       ...(column.width !== undefined ? { width: column.width } : {}),
     }));
@@ -1178,14 +965,14 @@ export class DatabaseView {
       const groupBy = this.#defaultGroupColumn();
       if (groupBy) view.groupBy = groupBy;
     }
-    const views = [...this.#views(), view];
+    const views = [...this.#query.views, view];
     const { view: _legacyView, sort: _legacySort, ...rest } = this.#data;
     this.#host.commit({ ...rest, views, activeViewId: view.id });
   }
 
   #moveView(direction: 1 | -1): void {
-    const views = this.#views();
-    const active = this.#activeView();
+    const views = this.#query.views;
+    const active = this.#query.activeView;
     const index = views.findIndex(view => view.id === active.id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= views.length) return;
@@ -1201,9 +988,9 @@ export class DatabaseView {
 
   #renderTable(view: DatabaseViewConfig): HTMLElement {
     const wrapper = el('div', 'nb-db-table-area');
-    const columns = this.#visibleColumns(view);
+    const columns = this.#query.visibleColumns(view);
     if (view.groupBy) {
-      const groups = this.#groupsFor(view);
+      const groups = this.#query.groupsFor(view);
       if (groups.length === 0) {
         wrapper.append(el('div', 'nb-db-empty', this.#host.t('No groups')));
         return wrapper;
@@ -1254,7 +1041,7 @@ export class DatabaseView {
       }
       return wrapper;
     }
-    wrapper.append(this.#renderTableGrid(view, columns, this.#rowsFor(view)));
+    wrapper.append(this.#renderTableGrid(view, columns, this.#query.rowsFor(view)));
     return wrapper;
   }
 
@@ -1266,10 +1053,10 @@ export class DatabaseView {
   ): HTMLTableElement {
     const table = el('table', 'nb-db-table');
     table.setAttribute('aria-label', this.#data.title?.trim() || this.#host.t('Database'));
-    const states = this.#columnStates(view).filter(state =>
+    const states = this.#query.columnStates(view).filter(state =>
       columns.some(column => column.id === state.column.id)
     );
-    const titleColumn = this.#titleColumn(view);
+    const titleColumn = this.#query.titleColumn(view);
     const opsColumnId =
       titleColumn && columns.some(column => column.id === titleColumn.id)
         ? titleColumn.id
@@ -1420,7 +1207,7 @@ export class DatabaseView {
       // preserve the window, so read the current projection on each mount.
       views.sync(tbody, rows, this.viewport, (index, existing) => {
         if (existing) return existing;
-        const row = this.#rowsFor()[index]!;
+        const row = this.#query.rowsFor()[index]!;
         const events = new AbortController();
         const element = this.#renderTableRow(row, columns, opsColumnId, events.signal);
         element.setAttribute('aria-rowindex', String(index + 2));
@@ -1612,7 +1399,7 @@ export class DatabaseView {
   }
 
   #defaultGroupColumn(): string | undefined {
-    const columns = this.#visibleColumns();
+    const columns = this.#query.visibleColumns();
     return (
       columns.find(column =>
         ['select', 'multi-select', 'checkbox'].includes(column.type)
@@ -1652,9 +1439,9 @@ export class DatabaseView {
   }
 
   #moveGroup(key: string, direction: 1 | -1): void {
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     if (!view.groupBy) return;
-    const groups = this.#groupsFor(view);
+    const groups = this.#query.groupsFor(view);
     const index = groups.findIndex(group => group.key === key);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= groups.length) return;
@@ -1704,7 +1491,7 @@ export class DatabaseView {
     if (this.#selectedRows.size === 0) return [];
     const seen = new Set<string>();
     const rows: DatabaseRow[] = [];
-    for (const row of this.#renderedRows(this.#activeView())) {
+    for (const row of this.#renderedRows(this.#query.activeView)) {
       if (!this.#selectedRows.has(row.id) || seen.has(row.id)) continue;
       seen.add(row.id);
       rows.push(row);
@@ -1715,7 +1502,7 @@ export class DatabaseView {
   #addFilterForColumn(columnId: string): void {
     const column = this.#data.columns.find(item => item.id === columnId);
     if (!column) return;
-    const group = databaseFilterGroup(this.#activeView());
+    const group = databaseFilterGroup(this.#query.activeView);
     this.#setFilterTree({
       ...group,
       conditions: [...group.conditions, defaultFilterForColumn(column)],
@@ -1774,8 +1561,8 @@ export class DatabaseView {
   }
 
   #moveColumnTo(columnId: string, targetId: string): void {
-    const view = this.#activeView();
-    const columns = this.#viewColumns(view);
+    const view = this.#query.activeView;
+    const columns = this.#query.viewColumns(view);
     const from = columns.findIndex(column => column.id === columnId);
     const to = columns.findIndex(column => column.id === targetId);
     if (from < 0 || to < 0 || from === to) return;
@@ -1801,12 +1588,12 @@ export class DatabaseView {
   }
 
   #rowMoves(id: string, key?: string) {
-    const view = this.#activeView();
-    const groups = view.groupBy ? this.#groupsFor(view) : [];
+    const view = this.#query.activeView;
+    const groups = view.groupBy ? this.#query.groupsFor(view) : [];
     const source = groups.find(group => key === undefined
       ? group.rows.some(row => row.id === id)
       : group.key === key);
-    const rows = source?.rows ?? this.#rowsFor(view);
+    const rows = source?.rows ?? this.#query.rowsFor(view);
     const index = rows.findIndex(row => row.id === id);
     const moves = [];
     const board = view.type === 'board';
@@ -1833,10 +1620,10 @@ export class DatabaseView {
   }
 
   #moveRowTo(rowId: string, targetId: string, groupKey?: string): void {
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     if (view.type === 'table' && view.groupBy) {
       if (databaseSorts(view).length > 0) return;
-      const groups = this.#groupsFor(view);
+      const groups = this.#query.groupsFor(view);
       const group =
         groupKey !== undefined
           ? groups.find(item => item.key === groupKey)
@@ -1861,7 +1648,7 @@ export class DatabaseView {
           ? { ...setting, manuallyCardSort: order }
           : setting
       );
-      const views = this.#views().map(item =>
+      const views = this.#query.views.map(item =>
         item.id === view.id ? { ...item, groupProperties } : item
       );
       this.#host.commit({ ...this.#data, views });
@@ -1882,9 +1669,9 @@ export class DatabaseView {
       MIN_DATABASE_COLUMN_WIDTH,
       Math.min(MAX_DATABASE_COLUMN_WIDTH, Math.round(width))
     );
-    const view = this.#activeView();
-    const views = this.#views().map(item => {
-      const columns = this.#viewColumns(item).map(column =>
+    const view = this.#query.activeView;
+    const views = this.#query.views.map(item => {
+      const columns = this.#query.viewColumns(item).map(column =>
         item.id === view.id && column.id === columnId
           ? { ...column, width: value }
           : column
@@ -1927,8 +1714,8 @@ export class DatabaseView {
         cells: { ...row.cells, [column.id]: cloneCell(cell) },
       };
     });
-    const view = this.#activeView();
-    const views = this.#viewsWithColumn(column.id, columnId, true, 180, columnId);
+    const view = this.#query.activeView;
+    const views = this.#query.viewsWithColumn(column.id, columnId, true, 180, columnId);
     this.#host.commit({
       ...this.#data,
       columns,
@@ -1938,10 +1725,10 @@ export class DatabaseView {
     });
   }
 
-  #updateCount(view: DatabaseViewConfig = this.#activeView()): void {
+  #updateCount(view: DatabaseViewConfig = this.#query.activeView): void {
     if (!this.#countElement) return;
     const total = this.#data.rows.length;
-    const shown = this.#rowsFor(view).length;
+    const shown = this.#query.rowsFor(view).length;
     const { t } = this.#host;
     const rowText = shown === total ? String(total)
       : t('{shown} of {total}').replaceAll('{shown}', String(shown)).replaceAll('{total}', String(total));
@@ -2047,13 +1834,13 @@ export class DatabaseView {
     this.#board.syncValues();
     this.#syncStats();
     this.#detail.sync();
-    this.#updateCount(this.#activeView());
+    this.#updateCount(this.#query.activeView);
     this.#syncedData = this.#data;
   }
 
   #syncStats(): void {
-    const view = this.#activeView();
-    const states = this.#columnStates(view);
+    const view = this.#query.activeView;
+    const states = this.#query.columnStates(view);
     const stateByColId = new Map<string, (typeof states)[number]>();
     let hasAnyStat = false;
     for (const state of states) {
@@ -2089,9 +1876,9 @@ export class DatabaseView {
         }
         if (!rows) {
           if (groupKey === undefined) {
-            rows = this.#rowsFor(view);
+            rows = this.#query.rowsFor(view);
           } else {
-            groups ??= this.#groupsFor(view);
+            groups ??= this.#query.groupsFor(view);
             rows = groups.find(group => group.key === groupKey)?.rows ?? [];
           }
         }
@@ -2593,7 +2380,7 @@ export class DatabaseView {
   #addRow(columnId = this.#data.columns[0]?.id ?? '', groupKey?: string): string | null {
     if (this.#readonly) return null;
     const row = createDatabaseRow();
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     const groupColumn =
       groupKey !== undefined && view.groupBy
         ? this.#data.columns.find(column => column.id === view.groupBy)
@@ -2603,7 +2390,7 @@ export class DatabaseView {
     }
     this.#pendingFocus = {
       rowId: row.id,
-      columnId: columnId || this.#titleColumn()?.id || '',
+      columnId: columnId || this.#query.titleColumn()?.id || '',
       at: 'start',
     };
     this.#host.commit({ ...this.#data, rows: [...this.#data.rows, row] });
@@ -2617,8 +2404,8 @@ export class DatabaseView {
   #addColumnOfType(type: DatabaseColumnType, openSettings = true): void {
     if (this.#readonly) return;
     const column = createDatabaseColumn(`Column ${this.#data.columns.length + 1}`, type);
-    const view = this.#activeView();
-    const views = this.#viewsWithColumn(column.id, null, false);
+    const view = this.#query.activeView;
+    const views = this.#query.viewsWithColumn(column.id, null, false);
     this.#host.commit({
       ...this.#data,
       columns: [...this.#data.columns, column],
@@ -2742,8 +2529,8 @@ export class DatabaseView {
     const columns = [...this.#data.columns];
     const index = columns.findIndex(item => item.id === anchorId);
     columns.splice(index < 0 ? columns.length : after ? index + 1 : index, 0, column);
-    const view = this.#activeView();
-    const views = this.#viewsWithColumn(column.id, anchorId, after);
+    const view = this.#query.activeView;
+    const views = this.#query.viewsWithColumn(column.id, anchorId, after);
     this.#host.commit({
       ...this.#data,
       columns,
@@ -2796,19 +2583,19 @@ export class DatabaseView {
   /** ---- navigation ---- */
 
   #rows(): DatabaseRow[] {
-    return this.#navigationRows(this.#activeView());
+    return this.#navigationRows(this.#query.activeView);
   }
 
-  #renderedRows(view: DatabaseViewConfig = this.#activeView()): DatabaseRow[] {
+  #renderedRows(view: DatabaseViewConfig = this.#query.activeView): DatabaseRow[] {
     if (view.type === 'table' && view.groupBy) {
-      return this.#groupsFor(view).flatMap(group =>
+      return this.#query.groupsFor(view).flatMap(group =>
         group.collapsed || group.hidden ? [] : group.rows
       );
     }
-    return this.#rowsFor(view);
+    return this.#query.rowsFor(view);
   }
 
-  #navigationRows(view: DatabaseViewConfig = this.#activeView()): DatabaseRow[] {
+  #navigationRows(view: DatabaseViewConfig = this.#query.activeView): DatabaseRow[] {
     const seen = new Set<string>();
     const rows: DatabaseRow[] = [];
     for (const row of this.#renderedRows(view)) {
@@ -2838,7 +2625,7 @@ export class DatabaseView {
     tab?: KeyboardEvent
   ): void {
     const rows = this.#rows();
-    const columns = this.#visibleColumns();
+    const columns = this.#query.visibleColumns();
     const r = rows.findIndex(row => row.id === rowId);
     const c = columns.findIndex(column => column.id === columnId);
     if (r < 0 || c < 0) return;
@@ -3055,13 +2842,13 @@ export class DatabaseView {
     endColumn: number;
   } | null {
     if (!this.#range) return null;
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     const groupKey = this.#range.groupKey;
     const rows =
       groupKey !== undefined
-        ? this.#groupsFor(view).find(group => group.key === groupKey)?.rows ?? []
+        ? this.#query.groupsFor(view).find(group => group.key === groupKey)?.rows ?? []
         : this.#renderedRows(view);
-    const columns = this.#visibleColumns(view);
+    const columns = this.#query.visibleColumns(view);
     const startRow = rows.findIndex(row => row.id === this.#range?.startRowId);
     const endRow = rows.findIndex(row => row.id === this.#range?.endRowId);
     const startColumn = columns.findIndex(column => column.id === this.#range?.startColumnId);
@@ -3198,7 +2985,7 @@ export class DatabaseView {
     if (this.#readonly) return;
     const active = this.#active;
     if (!active) return;
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     const visibleRows = this.#renderedRows(view);
     const sourceRowIndex = visibleRows.findIndex(row => row.id === active.rowId);
     const column = this.#data.columns.find(item => item.id === active.columnId);
@@ -3310,17 +3097,17 @@ export class DatabaseView {
     grid: string[][],
     groupKey?: string
   ): void {
-    const view = this.#activeView();
+    const view = this.#query.activeView;
     const group =
       groupKey !== undefined
-        ? this.#groupsFor(view).find(item => item.key === groupKey)
+        ? this.#query.groupsFor(view).find(item => item.key === groupKey)
         : undefined;
     const rows = group ? group.rows : this.#renderedRows(view);
     const groupColumn =
       group && view.groupBy
         ? this.#data.columns.find(column => column.id === view.groupBy)
         : undefined;
-    const visibleColumns = this.#visibleColumns(view);
+    const visibleColumns = this.#query.visibleColumns(view);
     const startRow = rows.findIndex(row => row.id === startRowId);
     const startColumn = visibleColumns.findIndex(column => column.id === startColumnId);
     if (startRow < 0 || startColumn < 0) return;
@@ -3461,8 +3248,8 @@ export class DatabaseView {
 
   #selectedRowsText(): string {
     if (this.#selectedRows.size === 0) return '';
-    const view = this.#activeView();
-    const columns = this.#visibleColumns(view);
+    const view = this.#query.activeView;
+    const columns = this.#query.visibleColumns(view);
     return this.#selectedVisibleRows()
       .map(row =>
         columns

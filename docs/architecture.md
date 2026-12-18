@@ -21,6 +21,16 @@ examples/         optional integrations, including the Cloudflare D1 Worker
 `core` is testable in Node and can be reused for import/export, migrations, or a
 server-side renderer. `element` owns everything that needs a browser.
 
+## Editor boundaries
+
+- `EditorBase` owns editor state and commits. [Input rules](../packages/element/src/input-rules.ts) resolve Markdown shortcuts and deletion ranges. [Selection helpers](../packages/element/src/selection.ts) operate on the document model. [Clipboard writing](../packages/element/src/clipboard-write.ts) owns the format fallbacks. [Block drag](../packages/element/src/block-drag.ts) owns a single pointer, markers and listener cleanup. Switching to readonly or replacing the document cancels a pending drop.
+- [DatabaseQuery](../packages/element/src/database-query.ts) derives views, columns, groups, filtered rows and the keys used to decide when to rebuild controls. `DatabaseView` reuses these projections until data, search, view selection or readonly overrides change. It owns the DOM and invalidates the cache when a local group setting changes.
+- Full and lite custom elements share [EditorHost](../packages/element/src/element-host.ts). Each entry supplies its own editor factory. The React entries share [one wrapper](../packages/react/src/component.ts) with type-only imports of editor contracts.
+
+### Database loading decision
+
+Keep the database model in core. Document normalization, clipboard conversion, exports, paired relations and synchronous print preparation need it even before the first database view loads. A separate asynchronous model package would change those synchronous contracts. The lite entries defer the database view, query cache, popovers and stylesheet together. This keeps text-only startup smaller while avoiding a second document format. Choose full for applications that always use both table and database views. The sum of all lite chunks is larger. [Bundle measurements](testing.md#lightweight-editor-bundles)
+
 ## Document model
 
 ```ts
@@ -398,7 +408,7 @@ See the [measured editing times and bundle sizes](../README.md#performance) and 
 
 The host registers a renderer by type with `editor.registerCustomBlock(type, renderer)`. Each editor owns its renderer map, so two editors can display the same saved block differently. Registration, replacement and removal refresh matching mounted views. A block mounted later, including after virtual eviction, reads the current map.
 
-`BlockView` places the returned DOM node or text inside a non-editable widget and renders the block’s children normally. When the renderer is absent or throws, the widget displays the type name. Passing `null` removes the renderer. Renderer registration changes only the view. [Host-defined block API](public-api.md#host-defined-blocks) · [Block view](../packages/element/src/block-view.ts)
+`BlockView` places the returned DOM node or text inside a non-editable widget and renders the block’s children normally. When the renderer is absent or throws, the widget displays the type name. The disposer removes its own registration. Passing `null` removes the current renderer regardless of ownership. Renderer registration changes only the view. [Host-defined block API](public-api.md#host-defined-blocks) · [Block view](../packages/element/src/block-view.ts)
 
 ### Host-defined slash commands
 

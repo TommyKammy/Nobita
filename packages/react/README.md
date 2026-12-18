@@ -23,3 +23,25 @@ export function Notes() {
 ```
 
 `onChange(doc, { source })` receives the current document. The ref also exposes `getDoc()`, `getMarkdown()`, `undo()` and `redo()`. Use the `readonly` prop for a read-only view. See the [public API](../../docs/public-api.md) for the remaining props and handle methods.
+
+For controlled editing, pass the `Doc` from `onChange` straight back to the component. Returning its exact compact JSON also preserves undo and selection, with an extra serialization cost. Treat a distinct object or reformatted JSON as a document replacement.
+
+## Load table and database views on demand
+
+```tsx
+import { NobitaEditor, type NobitaExtension } from '@nobita/react/lite';
+import { registerTableOfContents } from '@nobita/element/table-of-contents';
+
+const extensions: readonly NobitaExtension[] = [
+  registerTableOfContents,
+  editor => editor.registerCustomBlock('custom:ticket', block => 'Ticket ' + block.id),
+];
+
+export function Note() {
+  return <NobitaEditor extensions={extensions} />;
+}
+```
+
+Use ESM code splitting and serve all chunks. The lite component registers `<nobita-editor-lite>` and leaves the full `<nobita-editor>` tag available. A failed view import offers a retry. Importing the imperative `@nobita/element/lite` entry alone registers neither tag.
+
+Both React entries accept the same props. Keep the extensions array stable across renders. Each installer returns a disposer, and changing the list or unmounting runs the disposers in reverse order. Use the renderer's `AbortSignal` for resources tied to a single block's DOM. React 19 supports initial `dictionary` and `virtualize` properties on the custom element. Remount to change those settings.

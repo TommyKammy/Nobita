@@ -4,6 +4,8 @@
     "noEmit": true,
     "customConditions": [],
     "paths": {
+      "@nobita/react": ["./packages/react/dist/index.d.ts"],
+      "@nobita/react/lite": ["./packages/react/dist/lite.d.ts"],
       "@nobita/core": ["./packages/core/dist/index.d.ts"],
       "@nobita/element/lite": ["./packages/element/dist/lite.d.ts"],
       "@nobita/element/locales/ja": ["./packages/element/dist/locales/ja.d.ts"],
