@@ -2,7 +2,13 @@
   "name": "@nobita/collab-automerge",
   "version": "0.1.0",
   "type": "module",
+  "description": "Automerge collaboration adapter for the Nobita editor.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TommyKammy/Nobita.git",
+    "directory": "packages/collab-automerge"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
@@ -13,6 +19,7 @@
   },
   "files": [
     "dist",
+    "!dist/.tsbuildinfo",
     "src"
   ],
   "dependencies": {

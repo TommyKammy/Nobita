@@ -71,6 +71,26 @@ async function setBlocks(page: Page, ...blocks: unknown[]) {
   }, JSON.stringify({ id: 'example', version: 1, title: '', blocks }));
 }
 
+for (const readonly of [false, true]) {
+  test('lite DB tab activation preserves focus after lazy loading, readonly=' + readonly, async ({ page }) => {
+    await open(page);
+    const data = database.props.database;
+    const original = await setBlocks(page, {
+      ...database, props: { database: {
+        ...data, views: [...data.views, { id: 'v2', name: 'Cards', type: 'board' }],
+      } },
+    });
+    await page.evaluate(value => window.liteEditor.setReadonly(value), readonly);
+    const tab = page.getByRole('tab', { name: 'Cards' });
+    await page.getByRole('tab', { name: 'Table', exact: true }).press('ArrowRight');
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tab).toBeFocused();
+    await expect(page.getByRole('tabpanel', { name: 'Cards' })).toBeVisible();
+    if (readonly) expect(await page.evaluate(() => window.liteEditor.getDoc())).toEqual(original);
+  });
+}
+
 test('lite text, formatting and mentions download no extra modules', async ({ page }) => {
   const { requests } = await open(page);
   const initial = [...requests];

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nobita · Try the editor</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+    body { max-width: 48rem; margin: 3rem auto; padding: 0 1.5rem; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    button { font: inherit; border-radius: .5rem; padding: .4rem .9rem; cursor: pointer; }
+    p { font-size: .9rem; opacity: .8; }
+    main { margin-top: 2rem; }
+  </style>
+</head>
+<body>
+  <header><strong>Nobita</strong><button id="download" type="button">Download JSON</button></header>
+  <p>Type / in an empty paragraph to add a block. Download your note before leaving this page. Changes stay in memory.</p>
+  <main></main>
+  <script src="./nobita.global.js"></script>
+  <script>
+    const editor = Nobita.createEditor(document.querySelector('main'), { theme: 'auto' });
+    document.querySelector('#download').onclick = () => {
+      const link = document.createElement('a');
+      link.download = 'note.json';
+      link.href = URL.createObjectURL(new Blob([editor.getJSON()], { type: 'application/json' }));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+  </script>
+</body>
+</html>

@@ -17,4 +17,4 @@ const stored = await store.load(doc.id);
 
 Version zero requests creation. Passing the last stored version requests a conditional update. A stale version raises `DocumentConflictError`, and omitting the version requests an unconditional save. `load(id)` returns the document and its storage metadata, or `null` if absent. Use `list()` for summaries and `delete(id)` to remove a document.
 
-For SQL, supply a `SqlDriver` and initialize its schema with `ensureSqlSchema(driver)`. Both the SQL store and its driver interface are available from `@nobita/storage/sql`. See the [storage guide](../../docs/storage.md) and the [D1 Worker example](../../examples/cloudflare-d1/README.md).
+For SQL, supply a `SqlDriver` and initialize its schema with `ensureSqlSchema(driver)`. Both the SQL store and its driver interface are available from `@nobita/storage/sql`. See the [storage guide](https://github.com/TommyKammy/Nobita/blob/main/docs/storage.md) and the [D1 Worker example](https://github.com/TommyKammy/Nobita/blob/main/examples/cloudflare-d1/README.md).

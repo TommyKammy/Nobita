@@ -43,7 +43,7 @@ import type {
   InlineRun,
   PageInfo,
 } from '@nobita/core';
-import { handleHistoryKey, nativeSelection, placeCaret } from './dom.js';
+import { handleHistoryKey, imeKey, nativeSelection, placeCaret } from './dom.js';
 import { beginWindowDrag, pointAnchor, resizeKeys } from './floating.js';
 import { iconSpan } from './icons.js';
 import { parseTsv, tsvCell } from './tsv.js';
@@ -524,7 +524,8 @@ export class DatabaseView {
     this.#events = new AbortController();
     this.#popovers.closePopover();
     this.#richText.clearPendingMarks();
-    const hadFocus = this.element.contains((this.element.getRootNode() as ShadowRoot).activeElement);
+    const focused = (this.element.getRootNode() as ShadowRoot).activeElement;
+    const hadFocus = this.element.contains(focused);
     const view = this.#query.activeView;
     this.#structureKey = databaseStructureKey(this.#data, this.#readonly);
     this.#visibleKey = this.#query.visibleKeyFor(view);
@@ -570,10 +571,12 @@ export class DatabaseView {
     }
     headTop.append(title, count);
     const bar = el('div', 'nb-db-bar');
-    bar.append(this.#renderViewBar(view), tools);
+    const scroll = el('div', 'nb-db-scroll');
+    scroll.id = this.instanceId + '-panel';
+    scroll.setAttribute('role', 'tabpanel');
+    bar.append(this.#renderViewBar(view, scroll), tools);
     head.append(headTop, bar);
 
-    const scroll = el('div', 'nb-db-scroll');
     scroll.dataset.view = view.type;
     this.#scrollElement = scroll;
     const fillHandle = el('div', 'nb-db-fill-handle');
@@ -606,7 +609,11 @@ export class DatabaseView {
     this.element.append(scroll);
     this.#renderContent();
 
-    if (view.type === 'table' && this.#pendingFocus) {
+    // A tab switch rebuilds the entire bar. Restore its focus before any
+    // previously active cell, without moving focus from another control.
+    if (hadFocus && focused?.getAttribute('role') === 'tab') {
+      bar.querySelector<HTMLElement>('[aria-selected=true]')?.focus();
+    } else if (view.type === 'table' && this.#pendingFocus) {
       const pending = this.#pendingFocus;
       this.#pendingFocus = null;
       this.focusCell(pending.rowId, pending.columnId, pending.at);
@@ -688,25 +695,54 @@ export class DatabaseView {
     return bar;
   }
 
-  #renderViewBar(view: DatabaseViewConfig): HTMLElement {
+  #renderViewBar(view: DatabaseViewConfig, panel: HTMLElement): HTMLElement {
     const bar = el('div', 'nb-db-viewbar');
     const tabs = el('div', 'nb-db-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', this.#host.t('Database views'));
     bar.append(tabs);
+    // Arrows only move focus. Native Enter/Space clicks activate the view.
+    tabs.addEventListener('keydown', event => {
+      if (imeKey(event) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const tab = event.target as HTMLButtonElement;
+      let next: Element | null;
+      switch (event.key) {
+        case 'Home': next = tabs.firstElementChild; break;
+        case 'End': next = tabs.lastElementChild; break;
+        case 'ArrowLeft': next = tab.previousElementSibling ?? tabs.lastElementChild; break;
+        case 'ArrowRight': next = tab.nextElementSibling ?? tabs.firstElementChild; break;
+        default: return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (next instanceof HTMLElement) next.focus();
+    }, { signal: this.#events.signal });
+    let selected: HTMLButtonElement;
     for (const item of this.#query.views) {
+      const active = item === view;
       const button = btn('nb-db-viewtab', {
         title: item.name,
-        dataset: { active: String(item.id === view.id) },
+        dataset: { active: String(active) },
       });
       button.setAttribute('role', 'tab');
-      button.setAttribute('aria-selected', String(item.id === view.id));
+      button.setAttribute('aria-selected', String(active));
+      button.setAttribute('aria-controls', panel.id);
+      button.id = this.instanceId + '-tab-' + tabs.childElementCount;
+      if (active) {
+        selected = button;
+        panel.setAttribute('aria-labelledby', button.id);
+      } else {
+        // Tab exits the list even when an unselected tab has focus.
+        button.tabIndex = -1;
+        button.onfocus = () => { selected.tabIndex = -1; button.tabIndex = 0; };
+        button.onblur = () => { button.tabIndex = -1; selected.tabIndex = 0; };
+      }
       const typeIcon = iconSpan(item.type === 'board' ? 'database' : 'table', 'nb-db-viewtab-icon');
       button.append(typeIcon, el('span', undefined, item.name));
       button.addEventListener(
         'click',
         () => {
-          if (item.id === view.id) this.#popovers.openViewMenu(button);
+          if (active) this.#popovers.openViewMenu(button);
           else this.#setActiveView(item.id);
         },
         { signal: this.#events.signal }

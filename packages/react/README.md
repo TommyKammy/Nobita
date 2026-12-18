@@ -22,7 +22,7 @@ export function Notes() {
 }
 ```
 
-`onChange(doc, { source })` receives the current document. The ref also exposes `getDoc()`, `getMarkdown()`, `undo()` and `redo()`. Use the `readonly` prop for a read-only view. See the [public API](../../docs/public-api.md) for the remaining props and handle methods.
+`onChange(doc, { source })` receives the current document. The ref also exposes `getDoc()`, `getMarkdown()`, `undo()` and `redo()`. Use the `readonly` prop for a read-only view. See the [public API](https://github.com/TommyKammy/Nobita/blob/main/docs/public-api.md) for the remaining props and handle methods.
 
 For controlled editing, pass the `Doc` from `onChange` straight back to the component. Returning its exact compact JSON also preserves undo and selection, with an extra serialization cost. Treat a distinct object or reformatted JSON as a document replacement.
 

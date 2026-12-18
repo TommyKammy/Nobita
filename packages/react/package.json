@@ -4,6 +4,11 @@
   "description": "React wrapper for the Nobita editor web component.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TommyKammy/Nobita.git",
+    "directory": "packages/react"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
@@ -17,7 +22,7 @@
       "import": "./dist/lite.js"
     }
   },
-  "files": ["dist", "src"],
+  "files": ["dist", "!dist/.tsbuildinfo", "src"],
   "scripts": {
     "build": "tsc -p tsconfig.json"
   },
