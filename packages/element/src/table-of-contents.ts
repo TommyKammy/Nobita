@@ -1,8 +1,8 @@
 import { createBlock, plainText, walkBlocks, type Block } from '@nobita/core';
-import type { NobitaEditor } from './element.js';
+import type { NobitaExtensionHost } from './editor.js';
 
 const type = 'custom:table-of-contents';
-const registrations = new WeakMap<NobitaEditor, () => void>();
+const registrations = new WeakMap<NobitaExtensionHost, () => void>();
 
 interface Heading {
   id: string;
@@ -24,7 +24,7 @@ function outlineMayDiffer(before: readonly Block[], after: readonly Block[]): bo
 }
 
 /** Install the TOC renderer and slash command in one editor. Returns a disposer. */
-export function registerTableOfContents(editor: NobitaEditor): () => void {
+export function registerTableOfContents(editor: NobitaExtensionHost): () => void {
   registrations.get(editor)?.();
   const title = editor.t('Table of contents');
   const views = new Map<string, HTMLElement>();
@@ -91,7 +91,7 @@ export function registerTableOfContents(editor: NobitaEditor): () => void {
   }
 
   let unsubscribe: (() => void) | undefined;
-  editor.registerCustomBlock(type, (block, _readonly, signal) => {
+  const removeRenderer = editor.registerCustomBlock(type, (block, _readonly, signal) => {
     sync();
     const nav = document.createElement('nav');
     nav.className = 'nb-toc';
@@ -122,7 +122,7 @@ export function registerTableOfContents(editor: NobitaEditor): () => void {
     registrations.delete(editor);
     unsubscribe?.();
     removeCommand();
-    editor.registerCustomBlock(type, null);
+    removeRenderer();
     views.clear();
     snapshot = undefined;
     headings = [];

@@ -28,10 +28,14 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 | Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
 | Lite at `1aef49c` | 80,458 | 14,909 | 37,250 | 128,681 |
 | Lite with split styles | 75,707 | 16,370 | 42,317 | 130,457 |
+| Full with shared host | 124,717 | 0 | 0 | 126,755 |
+| Lite with shared host | 76,397 | 16,370 | 42,873 | 131,706 |
+| React full | 125,558 | 0 | 0 | 127,596 |
+| React lite | 78,443 | 16,370 | 42,873 | 133,752 |
 
 Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 77,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views and their dedicated styles, database popovers and database DOM helpers stay out of the initial lite download.
 
-The lite entry saves 39.1% on startup versus the full entry. Loading every chunk costs 3.3% more. Compared with `1aef49c`, the first download shrinks by 4,751 bytes and the total increases by 1,776 bytes. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
+The React measurements bundle the component from the public package exports and exclude React itself. Both pairs enforce the 20% initial saving and 5% total growth limits, and check that the database query module stays out of lite startup. The absolute 77,000-byte limit covers the imperative lite entry. The React lite entry saves 37.5% on startup and costs 4.8% more across all chunks. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
 
 Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, printing offscreen and pending blocks, editing, recovery, undo during loading, destruction and coexistence with the full editor.
 
@@ -58,6 +62,8 @@ the final item is visible, including frame waits. Scroll reports the slowest
 of 12 consecutive 300 px steps per sample, from scroll event to layout. The
 script checks the edited text, last item and viewport content along the way.
 These measurements exclude network transfer and do not measure pixel presentation.
+
+Run `CHROME=1 node scripts/benchmark-react.mjs /path/to/reference` to compare controlled JSON editing in the compiled React wrappers. Build both workspaces first. Each page receives ten warmups, followed by six alternating rounds of twenty edits. The benchmark measures a store edit, compact JSON feedback, a synchronous React commit and layout for 1,000 blocks. It reports p50, p95 and the number of document replacements. The browser tests in `react-entries.spec.ts` exercise keyboard input, undo, redo, lifecycle cleanup and actual lazy module requests.
 
 ## Browser regression tests
 

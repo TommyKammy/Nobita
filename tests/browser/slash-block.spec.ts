@@ -19,6 +19,7 @@ async function setup(page: Page, context: 'empty' | 'text' | 'children' = 'empty
     };
     const old = editor.registerSlashBlock(command);
     const remove = editor.registerSlashBlock(command);
+    command.keywords.length = 0; // The active registration owns its keyword snapshot.
     old();
     document.addEventListener('remove-ticket', remove, { once: true });
     editor.focus('b2', 0);

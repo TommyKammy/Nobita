@@ -13,6 +13,8 @@ export type {
   ImageUploadResult,
   MentionItem,
   MentionProvider,
+  NobitaExtension,
+  NobitaExtensionHost,
   NobitaOptions,
   NobitaTheme,
   PageProvider,

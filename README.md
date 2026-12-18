@@ -132,7 +132,7 @@ export function Document() {
 }
 ```
 
-The React wrapper only manages the host element; React never renders a block. That keeps typing off the React render path.
+React manages the host element. Nobita renders the blocks. For on-demand table and database views, change the import to `@nobita/react/lite` and enable ESM code splitting. Both entries accept an `extensions` array and preserve undo history when a controlled parent returns the same document or its exact compact JSON. [React integration](packages/react/README.md)
 
 ### Collaborative editing
 
@@ -313,7 +313,7 @@ See [docs/public-api.md](docs/public-api.md) for the stable import surface, edit
 | `getMarkdown()` / `getHTML()` | Export helpers |
 | `setDoc(doc, { history? })` | Replace the document |
 | `registerSlashBlock(command)` | Offer a host-defined block in the slash menu of an empty paragraph. Returns an unregister function. [Ticket card example](examples/ticket-card/) |
-| `registerCustomBlock(type, renderer)` | Register an editor-local renderer for a `custom:` block. Clients without the renderer retain its JSON payload. [Usage](docs/public-api.md#host-defined-blocks) |
+| `registerCustomBlock(type, renderer)` | Register an editor-local renderer for a `custom:` block and return its disposer. Clients without the renderer retain its JSON payload. [Usage](docs/public-api.md#host-defined-blocks) |
 | `setTitle(title)` | Update only the title |
 | `getSelection()` | Current block/offset selection or `null` |
 | `getSelectedBlockIds()` | Currently selected block IDs (block selection mode) |
@@ -550,11 +550,11 @@ The following sizes are in bytes, measured on Node.js 22.23.5 using level-9 gzip
 | Artifact | Raw bytes | Gzip bytes |
 | --- | ---: | ---: |
 | Core public entry (bundled ESM) | 146,581 | 38,723 |
-| Editor ESM (`nobita.js`) | 416,352 | 115,704 |
-| Editor IIFE (`nobita.global.js`) | 416,659 | 115,838 |
+| Editor ESM (`nobita.js`) | 415,503 | 115,666 |
+| Editor IIFE (`nobita.global.js`) | 415,815 | 115,816 |
 | On-demand editor collaboration module | 10,230 | 4,042 |
 | Optional Japanese dictionary (`locales/ja.js`) | 17,199 | 5,107 |
-| Demo app main JavaScript bundle | 472,451 | 132,464 |
+| Demo app main JavaScript bundle | 471,906 | 132,363 |
 
 ## Repository layout
 

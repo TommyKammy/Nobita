@@ -1,3 +1,4 @@
+import { EditorHost } from './element-host.js';
 import {
   type Block, DatabaseEvalContext, databaseCellDisplay, databaseView, databaseVisibleColumns,
   groupedDatabaseRows, tableCellText, tableSpanAt,
@@ -9,6 +10,8 @@ import { styles } from './base-styles.js';
 import { el } from './dom.js';
 import { EditorBase, type NobitaOptions } from './editor.js';
 
+export type { CustomBlockRenderer } from './block-view.js';
+export type { NobitaExtension, NobitaExtensionHost, SlashBlockCommand } from './editor.js';
 export type { NobitaDictionary } from './dictionary.js';
 export type { EditorBase as NobitaEditor, MentionItem, MentionProvider, NobitaOptions } from './editor.js';
 
@@ -145,4 +148,11 @@ export function createEditor(container: HTMLElement, options: NobitaOptions = {}
       if (install && pending.delete(kind)) install(root, signal);
     };
   });
+}
+
+/** For adapters that need an element. Importing lite does not register a tag. */
+export class NobitaLiteEditorElement extends EditorHost<EditorBase> {
+  constructor() {
+    super(createEditor);
+  }
 }

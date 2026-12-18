@@ -76,3 +76,38 @@ export function selectionBlocks(
   for (const block of selected) result.push(duplicateBlockTree(visit(block)));
   return result;
 }
+
+export function isCollapsed(selection: EditorSelection): boolean {
+  return (
+    selection.anchor.blockId === selection.focus.blockId &&
+    selection.anchor.offset === selection.focus.offset
+  );
+}
+
+export function offsetInSelection(blockId: string, selection: EditorSelection): number {
+  if (selection.focus.blockId === blockId) return selection.focus.offset;
+  if (selection.anchor.blockId === blockId) return selection.anchor.offset;
+  return 0;
+}
+
+export function selectionKey(selection: EditorSelection): string {
+  return `${selection.anchor.blockId}:${selection.anchor.offset}:${selection.focus.blockId}:${selection.focus.offset}`;
+}
+
+export function caretSelection(point: Point): EditorSelection {
+  return { anchor: point, focus: point };
+}
+
+export function visibleBlocks(blocks: readonly Block[], revealed: WeakSet<Block['props']>): Block[] {
+  const out: Block[] = [];
+  const visit = (list: readonly Block[]): void => {
+    for (const block of list) {
+      out.push(block);
+      if (block.children.length && (!block.props.collapsed || revealed.has(block.props))) {
+        visit(block.children);
+      }
+    }
+  };
+  visit(blocks);
+  return out;
+}

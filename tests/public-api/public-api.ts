@@ -1,3 +1,7 @@
+import type { NobitaEditorProps as ReactProps } from '@nobita/react';
+import type { NobitaEditorProps as LiteReactProps } from '@nobita/react/lite';
+import type { NobitaExtension } from '@nobita/element/lite';
+import { registerTableOfContents as installContents } from '@nobita/element/table-of-contents';
 import { createEditor as createLiteEditor, type NobitaOptions as LiteOptions } from '@nobita/element/lite';
 import {
   NobitaEditorElement,
@@ -98,7 +102,8 @@ export function publicApiFixture(host: HTMLElement): void {
   const data: JsonValue = { id: 42, tags: ['open'] };
   const card = createBlock(type, { props: { data } });
   const render: CustomBlockRenderer = block => JSON.stringify(block.props.data);
-  editor.registerCustomBlock(type, render);
+  const removeRenderer: () => void = editor.registerCustomBlock(type, render);
+  removeRenderer();
   editor.registerCustomBlock(type, (block, readonly, signal) => {
     signal.addEventListener('abort', () => {});
     return readonly ? '' : block.id;
@@ -153,3 +158,12 @@ export function connectPeer(host: NobitaEditorElement, adapter: import('@nobita/
   host.collaboration = options.collaboration;
   return host.editor?.setCollaboration(adapter);
 }
+
+const addWidget: NobitaExtension = host => {
+  // @ts-expect-error - extension authors do not need internal DOM or controller methods
+  host.registerView;
+  return host.registerCustomBlock('custom:widget', block => block.id);
+};
+const reactProps: ReactProps = { extensions: [installContents, addWidget] };
+const liteProps: LiteReactProps = reactProps;
+void liteProps;

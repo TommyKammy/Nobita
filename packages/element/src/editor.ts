@@ -1,3 +1,6 @@
+import { startBlockDrag } from './block-drag.js';
+import { deletionRange, isSlashPosition, markdownShortcut } from './input-rules.js';
+import { writeBlocksToClipboard, writeClipboardData, writePlainTextToClipboard } from './clipboard-write.js';
 import { createTranslator, type NobitaDictionary, type Translate } from './dictionary.js';
 import type { CollaborationAdapter } from '@nobita/core';
 import { mediaUrl, sanitizeBlocksMedia, sanitizeDatabaseMedia, type MediaUrlBlockedHandler, type MediaUrlKind, type MediaUrlSanitizer } from './media-policy.js';
@@ -12,7 +15,6 @@ import {
   type DatabaseTarget,
   type RelationChange,
   applyMarkPatch,
-  atomicRangeAt,
   blocksToHtml,
   blocksToMarkdown,
   blocksToPlainText,
@@ -36,8 +38,6 @@ import {
   markdownToBlocks,
   markStateInRange,
   marksAt,
-  matchBlockMarkdown,
-  matchInlineMarkdown,
   mergeBlockWithNext,
   mergeBlockWithPrevious,
   moveBlock,
@@ -97,7 +97,10 @@ import {
   selectionRange,
 } from './dom.js';
 import { pointAnchor, type FloatingAnchor } from './floating.js';
-import { applyDeletion, blockRange, replaceBlockText, selectionBlocks } from './selection.js';
+import {
+  applyDeletion, blockRange, caretSelection, isCollapsed, offsetInSelection, replaceBlockText,
+  selectionBlocks, selectionKey, visibleBlocks,
+} from './selection.js';
 import { readRunsFromDom, refreshInlinePageChips } from './inline-dom.js';
 import { Menu, type MenuItem } from './menu.js';
 import {
@@ -108,6 +111,13 @@ import {
 import { LinkPopover, Toolbar, type ToolbarMark } from './toolbar.js';
 
 export type NobitaTheme = 'light' | 'dark' | 'auto';
+
+/** Small integration surface shared by full and lite extensions. */
+export type NobitaExtensionHost = Pick<EditorBase,
+  't' | 'doc' | 'readonly' | 'focus' | 'scrollToBlock' | 'registerCustomBlock' | 'registerSlashBlock'
+> & { readonly store: Pick<EditorStore, 'doc' | 'subscribe'> };
+
+export type NobitaExtension = (editor: NobitaExtensionHost) => () => void;
 
 /** A host command offered in a childless paragraph containing only the slash query. */
 export interface SlashBlockCommand {
@@ -202,29 +212,6 @@ interface PageLinkState {
   items: readonly PageInfo[];
 }
 
-interface DragState {
-  blockId: string;
-  startX: number;
-  startY: number;
-  moved: boolean;
-  pointerId: number;
-  handle: HTMLElement;
-  targetId: string | null;
-  position: 'before' | 'after' | 'child' | null;
-  line: HTMLElement;
-  targetElement: HTMLElement | null;
-}
-
-type ClipboardPayload = ReturnType<typeof serializeBlocksForClipboard>;
-
-function writeClipboardData(data: DataTransfer | null, payload: ClipboardPayload): void {
-  if (!data) return;
-  data.setData('text/plain', payload.text);
-  data.setData('text/html', payload.html);
-  data.setData('application/x-nobita+json', payload.json);
-}
-
-
 function normalizeLink(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return '';
@@ -292,7 +279,7 @@ export class EditorBase implements BlockHost {
   #pageLink: PageLinkState | null = null;
   #pageLinkQueryToken = 0;
   #pageLinkSyncQueued = false;
-  #drag: DragState | null = null;
+  #drag: ReturnType<typeof startBlockDrag> | null = null;
   #selectedBlockIds = new Set<string>();
   #blockAnchorId: string | null = null;
   #blockFocusId: string | null = null;
@@ -327,7 +314,7 @@ export class EditorBase implements BlockHost {
     if (this.#toolbar.isVisible) {
       if (this.#toolbar.element.matches(':focus-within')) this.#restoreSelection(this.#lastSelection);
       const sel = this.#currentSelection();
-      this.#toolbarDismissedKey = sel ? this.#selectionKey(sel) : null;
+      this.#toolbarDismissedKey = sel ? selectionKey(sel) : null;
     }
     this.#mention = null;
     this.#pageLink = null;
@@ -582,20 +569,25 @@ export class EditorBase implements BlockHost {
 
   /** ---- public API ---- */
 
-  /** Register or replace an instance-local renderer. Pass null to restore the fallback. */
-  registerCustomBlock(type: CustomBlockType, render: CustomBlockRenderer | null): void {
+  /** Replace the renderer and return its disposer. Pass null to restore the fallback. */
+  registerCustomBlock(type: CustomBlockType, render: CustomBlockRenderer | null): () => void {
     if (!isCustomBlockType(type)) throw new TypeError('Expected a custom: block type');
-    if (render) this.#display.custom.set(type, render);
+    // Each registration owns its removal, even when the same function is reused.
+    const entry: CustomBlockRenderer | null = render && ((...args) => render(...args));
+    if (entry) this.#display.custom.set(type, entry);
     else this.#display.custom.delete(type);
     for (const view of this.#viewIndex.values()) {
       if (view.block.type === type) view.renderCustomBlock();
     }
+    return () => {
+      if (entry && this.#display.custom.get(type) === entry) this.registerCustomBlock(type, null);
+    };
   }
 
   registerSlashBlock(command: SlashBlockCommand): () => void {
     // Snapshot each registration so even registering the same object twice has its own disposer.
     const { id, label, group, keywords } = command;
-    const entry = { id, label, ...(group && { group }), ...(keywords && { keywords }), create: () => command.create() };
+    const entry = { id, label, ...(group && { group }), ...(keywords && { keywords: [...keywords] }), create: () => command.create() };
     this.#slashBlocks.set(entry.id, entry);
     if (this.#slash) this.#menu.close();
     return () => {
@@ -685,7 +677,7 @@ export class EditorBase implements BlockHost {
     let doc = this.store.doc;
     let point: Point | null = null;
     if (selection) {
-      if (!this.#isCollapsed(selection)) {
+      if (!isCollapsed(selection)) {
         const deleted = applyDeletion(doc, selection);
         doc = deleted.doc;
         point = deleted.caret;
@@ -779,6 +771,7 @@ export class EditorBase implements BlockHost {
   setReadonly(readonly: boolean): void {
     if (this.#readonly === readonly) return;
     this.#readonly = readonly;
+    if (readonly) this.#drag?.cancel();
     if (!readonly) for (const state of this.#display.databases.values()) {
       state.view = null;
       state.groups.clear();
@@ -874,7 +867,7 @@ export class EditorBase implements BlockHost {
     this.#pageLink = null;
     this.#toolbar.hide();
     this.#linkPopover.hide();
-    this.#endDrag();
+    this.#drag?.cancel();
     this.clearBlockSelection();
     this.#selectedBlockEls.clear();
     this.#views.destroy();
@@ -1023,7 +1016,7 @@ export class EditorBase implements BlockHost {
     if (this.#readonly) return;
     const selection = this.#currentSelection();
     const block = this.#findView(blockId)?.block ?? findBlock(this.store.doc.blocks, blockId);
-    const offset = selection ? this.#offsetInSelection(blockId, selection) : 0;
+    const offset = selection ? offsetInSelection(blockId, selection) : 0;
     const length = block ? runsLength(block.text) : 0;
 
     if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey) {
@@ -1118,14 +1111,14 @@ export class EditorBase implements BlockHost {
       return;
     }
 
-    if (mod && event.key === 'Backspace' && !offset && selection && this.#isCollapsed(selection)) {
+    if (mod && event.key === 'Backspace' && !offset && selection && isCollapsed(selection)) {
       event.preventDefault();
       this.#dedentToRoot(blockId);
       return;
     }
 
     if (event.key === 'Backspace' && !mod) {
-      if (selection && !this.#isCollapsed(selection)) {
+      if (selection && !isCollapsed(selection)) {
         event.preventDefault();
         this.#deleteSelection();
         return;
@@ -1138,7 +1131,7 @@ export class EditorBase implements BlockHost {
     }
 
     if (event.key === 'Delete' && !mod) {
-      if (selection && !this.#isCollapsed(selection)) {
+      if (selection && !isCollapsed(selection)) {
         event.preventDefault();
         this.#deleteSelection();
         return;
@@ -1204,7 +1197,7 @@ export class EditorBase implements BlockHost {
   copy(event: ClipboardEvent, cut: boolean): void {
     const selection = this.#currentSelection();
     if (!selection) return;
-    if (this.#isCollapsed(selection)) return;
+    if (isCollapsed(selection)) return;
     const blocks = selectionBlocks(this.store.doc.blocks, selection);
     if (blocks.length === 0) return;
     event.preventDefault();
@@ -1444,7 +1437,7 @@ export class EditorBase implements BlockHost {
     const items = buildMultiBlockMenuItems({
       t: this.t,
       count: blocks.length,
-      copyBlocks: () => this.#writeBlocksToClipboard(blocks),
+      copyBlocks: () => writeBlocksToClipboard(blocks, this.#resolveDatabase),
       copyMarkdown: () => this.#copyMarkdown(blocks),
       duplicateBlocks: () => this.#duplicateSelectedBlocks(),
       deleteBlocks: () => this.#deleteSelectedBlocks(),
@@ -1465,28 +1458,36 @@ export class EditorBase implements BlockHost {
 
   beginDrag(blockId: string, event: PointerEvent, handle: HTMLElement): void {
     if (this.#readonly) return;
-    if (this.#drag) this.#endDrag();
-    const line = el('div', 'nb-drop-line');
-    this.#drag = {
-      blockId,
-      startX: event.clientX,
-      startY: event.clientY,
-      moved: false,
-      pointerId: event.pointerId,
-      handle,
-      targetId: null,
-      position: null,
-      line,
-      targetElement: null,
-    };
-    window.addEventListener('pointermove', this.#onDragMove, true);
-    window.addEventListener('pointerup', this.#onDragEnd, true);
-    window.addEventListener('pointercancel', this.#onDragCancel, true);
-    try {
-      handle.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Synthetic or already-released pointers are fine without capture.
-    }
+    this.#drag?.cancel();
+    this.#drag = startBlockDrag(event, handle, blockId, this.#overlay, {
+      start: () => this.#menu.close(),
+      canDrop: target => {
+        const blocks = this.doc.blocks;
+        const sources = this.#selectedBlockIds.has(blockId)
+          ? selectedTopLevelBlocks(blocks, this.#selectedBlockIds)
+          : [findBlock(blocks, blockId)];
+        return !sources.some(block => block && findBlock([block], target));
+      },
+      finish: (target, position) => {
+        this.#drag = null;
+        if (this.#readonly || !position) return;
+        if (position === 'click') {
+          this.#setBlockSelection([blockId], blockId, blockId, false);
+          this.openBlockMenu(blockId, handle);
+        } else if (this.#selectedBlockIds.has(blockId) && this.#selectedBlockIds.size > 1) {
+          const next = moveBlocks(this.doc, this.#selectedBlockIds, target, position);
+          if (next !== this.doc) {
+            this.#commit(next, null);
+            this.#syncBlockSelection();
+          }
+        } else {
+          const next = moveBlock(this.doc, blockId, target, position);
+          if (next === this.doc) return;
+          this.#commit(next, caretSelection({ blockId, offset: 0 }));
+          this.#focusBlock(blockId, 0);
+        }
+      },
+    });
   }
 
   selectionChanged(): void {
@@ -1554,7 +1555,7 @@ export class EditorBase implements BlockHost {
         if (this.#isNestedField(event.target)) return;
         if (this.#virtual && !event.altKey && !event.isComposing && (event.ctrlKey || event.metaKey) &&
             (event.key === 'Home' || event.key === 'End')) {
-          const blocks = this.#visibleBlocks();
+          const blocks = visibleBlocks(this.doc.blocks, this.#display.revealed);
           const end = event.key === 'End';
           const target = end ? blocks.at(-1) : blocks[0];
           if (!target) return;
@@ -1612,7 +1613,7 @@ export class EditorBase implements BlockHost {
         // Keep the native IME inside one editing node. The model owns the
         // original range until confirmation, including the text after it.
         if (selection && selection.anchor.blockId !== selection.focus.blockId) {
-          const range = this.#blockRange(selection);
+          const range = blockRange(this.doc.blocks, selection);
           if (range) {
             this.#compositionRange = selection;
             this.#restoreSelection(caretSelection(range.start), true);
@@ -1998,6 +1999,7 @@ export class EditorBase implements BlockHost {
   #onStoreChange(change: { doc: Doc; previous: Doc; source: string }): void {
     if (this.#destroyed) return;
     if (change.source === 'replace') {
+      this.#drag?.cancel();
       this.#composing = false;
       this.#compositionBlockId = this.#compositionRange = null;
       this.#display.databases.clear();
@@ -2081,7 +2083,7 @@ export class EditorBase implements BlockHost {
         ? null
         : this.#currentSelection();
     const activeId =
-      selection && this.#isCollapsed(selection) ? selection.focus.blockId : null;
+      selection && isCollapsed(selection) ? selection.focus.blockId : null;
     const activeView = activeId ? this.#findView(activeId) : null;
     const nextText =
       activeView && runsLength(activeView.block.text) === 0
@@ -2202,26 +2204,6 @@ export class EditorBase implements BlockHost {
     this.#syncPlaceholders();
   }
 
-  #isCollapsed(selection: EditorSelection): boolean {
-    return (
-      selection.anchor.blockId === selection.focus.blockId &&
-      selection.anchor.offset === selection.focus.offset
-    );
-  }
-
-  #blockRange(
-    selection: EditorSelection,
-    blocks: readonly Block[] = this.store.doc.blocks
-  ) {
-    return blockRange(blocks, selection);
-  }
-
-  #offsetInSelection(blockId: string, selection: EditorSelection): number {
-    if (selection.focus.blockId === blockId) return selection.focus.offset;
-    if (selection.anchor.blockId === blockId) return selection.anchor.offset;
-    return 0;
-  }
-
   #commit(
     next: Doc,
     caret: EditorSelection | null,
@@ -2248,7 +2230,7 @@ export class EditorBase implements BlockHost {
 
   #pointFromCaret(blockId: string): Point {
     const selection = this.#currentSelection();
-    if (selection && this.#isCollapsed(selection) && selection.anchor.blockId === blockId) {
+    if (selection && isCollapsed(selection) && selection.anchor.blockId === blockId) {
       return selection.anchor;
     }
     const view = this.#findView(blockId);
@@ -2265,7 +2247,7 @@ export class EditorBase implements BlockHost {
     let doc = this.store.doc;
     let point = this.#pointFromCaret(blockId);
     const selection = replacement ?? this.#currentSelection();
-    if (selection && !this.#isCollapsed(selection)) {
+    if (selection && !isCollapsed(selection)) {
       const deleted = applyDeletion(doc, selection);
       doc = deleted.doc;
       if (!deleted.caret) return;
@@ -2277,44 +2259,16 @@ export class EditorBase implements BlockHost {
 
     // Block shortcuts: "# " → heading, "- " → list, "``` " → code, ...
     if (replacement === undefined && text === ' ' && block.type !== 'code') {
-      const blockMatch = matchBlockMarkdown(`${before} `);
-      if (blockMatch && point.offset === before.length) {
-        doc = setBlockType(
-          doc,
-          point.blockId,
-          blockMatch.type,
-          blockMatch.props
-        );
-        doc = replaceBlockText(doc, point.blockId, []);
-        this.#slash = null;
-        this.#menu.close();
-        let caret: Point = { blockId: point.blockId, offset: 0 };
-        if (blockMatch.type === 'divider') {
-          const paragraph = createBlock('paragraph');
-          doc = insertBlockRelative(doc, point.blockId, paragraph, 'after');
-          caret = { blockId: paragraph.id, offset: 0 };
+      const shortcut = markdownShortcut(doc, block, point.offset, before);
+      if (shortcut) {
+        const { doc, caret, inline } = shortcut;
+        if (inline) this.#pendingMarks = undefined;
+        else {
+          this.#slash = null;
+          this.#menu.close();
         }
-        this.#commit(doc, caretSelection(caret));
-        if (blockMatch.type === 'divider') this.#focusBlock(caret.blockId, 0);
-        return;
-      }
-      const inline = matchInlineMarkdown(before);
-      if (inline && inline.end === point.offset) {
-        const replaced = replaceBlockText(doc, point.blockId, [
-          ...sliceRuns(block.text, 0, inline.start),
-          { text: inline.text, marks: inline.marks },
-          ...sliceRuns(block.text, inline.end, runsLength(block.text)),
-        ]);
-        const caretOffset = inline.start + inline.text.length;
-        const inserted = insertTextAt(
-          findBlock(replaced.blocks, point.blockId)?.text ?? [],
-          caretOffset,
-          ' '
-        );
-        doc = replaceBlockText(replaced, point.blockId, inserted);
-        this.#pendingMarks = undefined;
-        const caret: Point = { blockId: point.blockId, offset: caretOffset + 1 };
-        this.#commit(doc, caretSelection(caret), { mergeKey: `text:${point.blockId}` });
+        this.#commit(doc, caretSelection(caret), inline ? { mergeKey: `text:${point.blockId}` } : {});
+        if (caret.blockId !== point.blockId) this.#focusBlock(caret.blockId, 0);
         return;
       }
     }
@@ -2326,12 +2280,12 @@ export class EditorBase implements BlockHost {
     this.#commit(doc, caretSelection(caret), replacement !== undefined ? {} : { mergeKey: `text:${point.blockId}` });
     if (replacement !== undefined || block.type === 'code') return;
 
-    if (text === '/' && this.#isSlashPosition(before, point.offset)) {
+    if (text === '/' && isSlashPosition(before, point.offset)) {
       this.#openSlashMenu(point.blockId, point.offset);
     } else if (
       text === '@' &&
       this.#options.mentionProvider &&
-      this.#isSlashPosition(before, point.offset)
+      isSlashPosition(before, point.offset)
     ) {
       void this.#openMentionMenu(point.blockId, point.offset);
     } else if (
@@ -2351,24 +2305,18 @@ export class EditorBase implements BlockHost {
     }
   }
 
-  #isSlashPosition(before: string, offset: number): boolean {
-    if (offset === 0) return true;
-    const previous = before[offset - 1];
-    return previous === ' ' || previous === '\n' || previous === '\t';
-  }
-
   #deleteSelection(): void {
     this.#scheduleMentionSync();
     this.#schedulePageLinkSync();
     const selection = this.#currentSelection();
-    if (!selection || this.#isCollapsed(selection)) return;
+    if (!selection || isCollapsed(selection)) return;
     const { doc, caret } = applyDeletion(this.store.doc, selection);
     this.#commit(doc, caret ? caretSelection(caret) : null);
   }
 
   #onEnter(blockId: string): void {
     const selection = this.#currentSelection();
-    const replacing = selection && !this.#isCollapsed(selection);
+    const replacing = selection && !isCollapsed(selection);
     const { doc, caret: point } = replacing
       ? applyDeletion(this.doc, selection)
       : { doc: this.doc, caret: this.#pointFromCaret(blockId) };
@@ -2427,7 +2375,7 @@ export class EditorBase implements BlockHost {
 
   #deleteAtCaret(blockId: string, backward: boolean, type = 'deleteContent'): void {
     const selection = this.#currentSelection();
-    if (selection && !this.#isCollapsed(selection)) {
+    if (selection && !isCollapsed(selection)) {
       this.#deleteSelection();
       return;
     }
@@ -2436,31 +2384,12 @@ export class EditorBase implements BlockHost {
     const point = this.#pointFromCaret(blockId);
     const block = findBlock(this.doc.blocks, blockId);
     if (!block) return;
-    const index = backward ? point.offset - 1 : point.offset;
-    if (index >= 0 && index < runsLength(block.text)) {
-      const atomic = atomicRangeAt(block.text, index);
-      const text = plainText(block.text);
-      if (!atomic && !type.startsWith('deleteContent')) {
-        const part = backward ? text.slice(0, point.offset) : text.slice(point.offset);
-        const match = type.startsWith('deleteWord')
-          ? (backward ? /(?:[\p{L}\p{N}_]+|[^\p{L}\p{N}\s_]+)\s*$/u : /^\s*(?:[\p{L}\p{N}_]+|[^\p{L}\p{N}\s_]+)/u)
-          : (backward ? /[^\n]+$/u : /^[^\n]+/u);
-        const length = part.match(match)?.[0].length ?? 0;
-        if (length) {
-          const from = backward ? point.offset - length : point.offset;
-          const runs = deleteTextRange(block.text, from, from + length);
-          this.#commit(replaceBlockText(this.doc, blockId, runs), caretSelection({ blockId, offset: from }));
-          return;
-        }
-      }
-      const grapheme = atomic ? undefined
-        : (graphemes ??= new Intl.Segmenter()).segment(text).containing(index);
-      const start = atomic?.start ?? grapheme!.index;
-      const end = atomic?.end ?? start + grapheme!.segment.length;
-      const runs = deleteTextRange(block.text, start, end);
-      this.#commit(replaceBlockText(this.doc, blockId, runs), caretSelection({ blockId, offset: start }), {
-        mergeKey: `delete:${blockId}`,
-      });
+    const range = deletionRange(block, point.offset, backward, type);
+    if (range) {
+      const runs = deleteTextRange(block.text, range.start, range.end);
+      this.#commit(replaceBlockText(this.doc, blockId, runs),
+        caretSelection({ blockId, offset: range.start }),
+        range.merge ? { mergeKey: `delete:${blockId}` } : {});
       return;
     }
     if (backward && block.type !== 'paragraph' && isTextualBlock(block)) {
@@ -2527,7 +2456,7 @@ export class EditorBase implements BlockHost {
   #copyBlockToClipboard(blockId: string, offset: number): void {
     const block = findBlock(this.store.doc.blocks, blockId);
     if (!block) return;
-    void this.#writeBlocksToClipboard([block])
+    void writeBlocksToClipboard([block], this.#resolveDatabase)
       .catch(() => undefined)
       .finally(() => {
         this.#focusBlock(blockId, offset);
@@ -2535,76 +2464,10 @@ export class EditorBase implements BlockHost {
   }
 
   #copyMarkdown(blocks: Block[]) {
-    return this.#writePlainTextToClipboard(blocksToMarkdown(
+    return writePlainTextToClipboard(blocksToMarkdown(
       { ...this.doc, blocks },
       { title: false, resolveDatabase: this.#resolveDatabase }
     ));
-  }
-
-  async #writeBlocksToClipboard(blocks: Block[]): Promise<void> {
-    const payload = serializeBlocksForClipboard(blocks, this.#resolveDatabase, blocks.map(duplicateBlockTree));
-    if (await this.#writeModernClipboard(payload, true)) return;
-    if (this.#writeLegacyClipboard(payload.text, payload)) return;
-    if (await this.#writeModernClipboard(payload, false)) return;
-    try {
-      await navigator.clipboard?.writeText(payload.text);
-    } catch {
-      // Clipboard access can be denied; leave the document untouched.
-    }
-  }
-
-  async #writeModernClipboard(
-    payload: ClipboardPayload,
-    includeJson: boolean
-  ): Promise<boolean> {
-    const clipboard = navigator.clipboard;
-    if (!clipboard?.write || typeof ClipboardItem === 'undefined') return false;
-    const data: Record<string, Blob> = {
-      'text/plain': new Blob([payload.text], { type: 'text/plain' }),
-      'text/html': new Blob([payload.html], { type: 'text/html' }),
-    };
-    if (includeJson) {
-      data['application/x-nobita+json'] = new Blob([payload.json], {
-        type: 'application/x-nobita+json',
-      });
-    }
-    try {
-      await clipboard.write([new ClipboardItem(data)]);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  #writeLegacyClipboard(text: string, payload?: ClipboardPayload): boolean {
-    if (typeof document.execCommand !== 'function' || !document.body) {
-      return false;
-    }
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.setAttribute('readonly', '');
-    field.style.position = 'fixed';
-    field.style.left = '-9999px';
-    field.style.top = '0';
-    field.style.opacity = '0';
-    field.style.pointerEvents = 'none';
-    const onCopy = (event: ClipboardEvent): void => {
-      if (!payload || !event.clipboardData) return;
-      event.preventDefault();
-      writeClipboardData(event.clipboardData, payload);
-    };
-    if (payload) document.addEventListener('copy', onCopy, true);
-    document.body.append(field);
-    try {
-      field.focus();
-      field.select();
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    } finally {
-      field.remove();
-      document.removeEventListener('copy', onCopy, true);
-    }
   }
 
   #indent(blockId: string): void {
@@ -2718,22 +2581,8 @@ export class EditorBase implements BlockHost {
     this.#syncPlaceholders();
   }
 
-  #visibleBlocks(blocks: readonly Block[] = this.store.doc.blocks): Block[] {
-    const out: Block[] = [];
-    const visit = (list: readonly Block[]): void => {
-      for (const block of list) {
-        out.push(block);
-        if (block.children.length && (!block.props.collapsed || this.#display.revealed.has(block.props))) {
-          visit(block.children);
-        }
-      }
-    };
-    visit(blocks);
-    return out;
-  }
-
   #selectBlockRange(anchorId: string, focusId: string, focusBody = true): void {
-    const order = this.#visibleBlocks();
+    const order = visibleBlocks(this.doc.blocks, this.#display.revealed);
     const a = order.findIndex(b => b.id === anchorId);
     const f = order.findIndex(b => b.id === focusId);
     if (a < 0 || f < 0) {
@@ -2790,7 +2639,7 @@ export class EditorBase implements BlockHost {
 
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const order = this.#visibleBlocks();
+      const order = visibleBlocks(this.doc.blocks, this.#display.revealed);
       if (order.length === 0) return;
       const currentId = this.#blockFocusId ?? this.#blockAnchorId;
       const currentIndex = currentId ? order.findIndex(b => b.id === currentId) : -1;
@@ -2951,7 +2800,7 @@ export class EditorBase implements BlockHost {
   }
 
   #adjacentTextBlock(blockId: string, direction: -1 | 1): Block | null {
-    const blocks = this.#visibleBlocks();
+    const blocks = visibleBlocks(this.doc.blocks, this.#display.revealed);
     const index = blocks.findIndex(block => block.id === blockId);
     if (index >= 0) {
       for (let i = index + direction; blocks[i]; i += direction)
@@ -2970,7 +2819,7 @@ export class EditorBase implements BlockHost {
     const selection = this.#currentSelection();
     let doc = this.store.doc;
     let caretPoint: Point | null = null;
-    if (selection && !this.#isCollapsed(selection)) {
+    if (selection && !isCollapsed(selection)) {
       const deleted = applyDeletion(doc, selection);
       doc = deleted.doc;
       caretPoint = deleted.caret;
@@ -3042,14 +2891,14 @@ export class EditorBase implements BlockHost {
       return;
     }
     const selection = this.#currentSelection();
-    if (!selection || this.#isCollapsed(selection)) {
+    if (!selection || isCollapsed(selection)) {
       this.#toolbarDismissedKey = null;
       this.#toolbar.hide();
       return;
     }
-    const selectionKey = this.#selectionKey(selection);
+    const key = selectionKey(selection);
     if (this.#toolbarDismissedKey !== null) {
-      if (this.#toolbarDismissedKey === selectionKey) {
+      if (this.#toolbarDismissedKey === key) {
         this.#toolbar.hide();
         return;
       }
@@ -3060,7 +2909,7 @@ export class EditorBase implements BlockHost {
       this.#toolbar.hide();
       return;
     }
-    const range = this.#blockRange(selection);
+    const range = blockRange(this.doc.blocks, selection);
     const block = range ? range.flat[range.startIndex] : null;
     if (!range || !block) {
       this.#toolbar.hide();
@@ -3095,8 +2944,8 @@ export class EditorBase implements BlockHost {
         ? [this.#focusedBlockId]
         : [];
     }
-    if (this.#isCollapsed(selection)) return [selection.focus.blockId];
-    const range = this.#blockRange(selection);
+    if (isCollapsed(selection)) return [selection.focus.blockId];
+    const range = blockRange(this.doc.blocks, selection);
     if (!range) return [];
     return range.flat
       .slice(range.startIndex, range.endIndex + 1)
@@ -3163,8 +3012,8 @@ export class EditorBase implements BlockHost {
     transform: (runs: Block['text'], from: number, to: number) => Block['text']
   ): boolean {
     const selection = this.#currentSelection() ?? this.#lastSelection;
-    if (!selection || this.#isCollapsed(selection)) return false;
-    const range = this.#blockRange(selection);
+    if (!selection || isCollapsed(selection)) return false;
+    const range = blockRange(this.doc.blocks, selection);
     if (!range) return false;
     const { start, end, flat, startIndex, endIndex } = range;
     let doc = this.store.doc;
@@ -3182,7 +3031,7 @@ export class EditorBase implements BlockHost {
     if (this.#readonly) return;
     const selection = this.#currentSelection() ?? this.#lastSelection;
     if (!selection) return;
-    if (this.#isCollapsed(selection)) {
+    if (isCollapsed(selection)) {
       const block = findBlock(this.store.doc.blocks, selection.anchor.blockId);
       if (!block) return;
       const base = this.#pendingMarks ?? marksAt(block.text, selection.anchor.offset) ?? {};
@@ -3193,7 +3042,7 @@ export class EditorBase implements BlockHost {
       if (next[key]) delete next[key];
       else next[key] = true;
       this.#pendingMarks = next;
-      this.#lastSelectionKey = this.#selectionKey(selection);
+      this.#lastSelectionKey = selectionKey(selection);
       this.#toolbar.update(
         next,
         block.props.align ?? 'left',
@@ -3212,10 +3061,10 @@ export class EditorBase implements BlockHost {
   #toggleLink(): void {
     if (this.#readonly) return;
     const selection = this.#currentSelection();
-    if (!selection || this.#isCollapsed(selection)) return;
+    if (!selection || isCollapsed(selection)) return;
     const rect = selectionRect(this.root);
     if (!rect) return;
-    const range = this.#blockRange(selection);
+    const range = blockRange(this.doc.blocks, selection);
     if (!range) return;
     const { start, end, flat, startIndex, endIndex } = range;
     const block = flat[startIndex]!;
@@ -3261,7 +3110,7 @@ export class EditorBase implements BlockHost {
       !active ||
       !this.#body.contains(active) ||
       !selection ||
-      !this.#isCollapsed(selection) ||
+      !isCollapsed(selection) ||
       selection.anchor.blockId !== blockId ||
       selection.anchor.offset < offset
     ) {
@@ -3293,7 +3142,7 @@ export class EditorBase implements BlockHost {
 
   #queryCaret(blockId: string): number {
     const selection = this.#currentSelection();
-    return selection && this.#isCollapsed(selection) && selection.anchor.blockId === blockId
+    return selection && isCollapsed(selection) && selection.anchor.blockId === blockId
       ? selection.anchor.offset : -1;
   }
 
@@ -3408,7 +3257,7 @@ export class EditorBase implements BlockHost {
       !active ||
       !this.#body.contains(active) ||
       !selection ||
-      !this.#isCollapsed(selection) ||
+      !isCollapsed(selection) ||
       selection.anchor.blockId !== blockId ||
       selection.anchor.offset < state.start + state.triggerLength
     ) {
@@ -3865,19 +3714,7 @@ export class EditorBase implements BlockHost {
   #copyBlockLink(blockId: string): void {
     const link = this.getBlockLink(blockId);
     if (!link) return;
-    void this.#writePlainTextToClipboard(link);
-  }
-
-  async #writePlainTextToClipboard(text: string): Promise<void> {
-    if (typeof navigator.clipboard?.writeText === 'function') {
-      try {
-        await navigator.clipboard.writeText(text);
-        return;
-      } catch {
-        // Fall through to the legacy path.
-      }
-    }
-    this.#writeLegacyClipboard(text);
+    void writePlainTextToClipboard(link);
   }
 
   #deleteBlock(blockId: string): void {
@@ -3922,7 +3759,7 @@ export class EditorBase implements BlockHost {
     } else {
       this.#focusedBlockId = null;
     }
-    const key = selection ? this.#selectionKey(selection) : '';
+    const key = selection ? selectionKey(selection) : '';
     if (key !== this.#lastSelectionKey && !this.#toolbar.isVisible) {
       this.#pendingMarks = undefined;
     }
@@ -3935,143 +3772,12 @@ export class EditorBase implements BlockHost {
     this.#options.onSelectionChange?.(selection);
   }
 
-  #selectionKey(selection: EditorSelection): string {
-    return `${selection.anchor.blockId}:${selection.anchor.offset}:${selection.focus.blockId}:${selection.focus.offset}`;
-  }
-
   #caretRect(blockId: string): DOMRect {
     const element = this.#findView(blockId)?.textElement;
     return element ? caretRect(element) : new DOMRect();
   }
 
-  /** ---- drag & drop ---- */
-
-  #onDragMove = (event: PointerEvent): void => {
-    const drag = this.#drag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    if (!drag.moved) {
-      const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-      if (distance < 5) return;
-      drag.moved = true;
-      this.#findView(drag.blockId)?.element.classList.add('nb-dragging');
-      this.#menu.close();
-    }
-    const target = this.root.elementFromPoint?.(event.clientX, event.clientY);
-    const element = target ? closestElement(target, '.nb-block') : null;
-    this.#clearDropMarkers(drag);
-    if (!element) {
-      drag.targetId = null;
-      drag.position = null;
-      return;
-    }
-    const targetId = element.dataset.blockId ?? '';
-    if (!targetId) return;
-    if (
-      targetId === drag.blockId ||
-      this.#isDescendant(drag.blockId, targetId) ||
-      (this.#selectedBlockIds.has(drag.blockId) &&
-        selectedTopLevelBlocks(this.store.doc.blocks, this.#selectedBlockIds).some(
-          b => findBlock([b], targetId) !== null
-        ))
-    ) {
-      drag.targetId = null;
-      drag.position = null;
-      return;
-    }
-    const row = element.querySelector<HTMLElement>(':scope > .nb-row') ?? element;
-    const rect = row.getBoundingClientRect();
-    const asChild = event.clientX > rect.left + 40 && event.clientY > rect.top - 4 && event.clientY < rect.bottom + 4;
-    drag.targetId = targetId;
-    drag.targetElement = element;
-    if (asChild) {
-      drag.position = 'child';
-      element.classList.add('nb-drop-child');
-      return;
-    }
-    const before = event.clientY < rect.top + rect.height / 2;
-    drag.position = before ? 'before' : 'after';
-    drag.line.style.left = `${rect.left}px`;
-    drag.line.style.width = `${rect.width}px`;
-    drag.line.style.top = `${(before ? rect.top : rect.bottom) - 1}px`;
-    if (!drag.line.isConnected) this.#overlay.append(drag.line);
-  };
-
-  #onDragEnd = (event: PointerEvent): void => {
-    const drag = this.#drag;
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    const { blockId, moved, targetId, position } = drag;
-    const handle = drag.handle;
-    this.#endDrag();
-    if (!moved) {
-      this.#setBlockSelection([blockId], blockId, blockId, false);
-      this.openBlockMenu(blockId, handle);
-      return;
-    }
-    if (!targetId || !position) return;
-    if (this.#selectedBlockIds.has(blockId) && this.#selectedBlockIds.size > 1) {
-      const next = moveBlocks(this.store.doc, this.#selectedBlockIds, targetId, position);
-      if (next !== this.store.doc) {
-        this.#commit(next, null);
-        this.#syncBlockSelection();
-      }
-      return;
-    }
-    const next = moveBlock(this.store.doc, blockId, targetId, position);
-    if (next === this.store.doc) return;
-    const caret: Point = { blockId, offset: 0 };
-    this.#commit(next, caretSelection(caret));
-    this.#focusBlock(blockId, 0);
-  };
-
-  #onDragCancel = (): void => {
-    this.#endDrag();
-  };
-
-  #endDrag(): void {
-    const drag = this.#drag;
-    if (!drag) return;
-    this.#drag = null;
-    window.removeEventListener('pointermove', this.#onDragMove, true);
-    window.removeEventListener('pointerup', this.#onDragEnd, true);
-    window.removeEventListener('pointercancel', this.#onDragCancel, true);
-    try {
-      drag.handle.releasePointerCapture?.(drag.pointerId);
-    } catch {
-      // Ignore uncaptured pointers.
-    }
-    this.#findView(drag.blockId)?.element.classList.remove('nb-dragging');
-    drag.targetElement?.classList.remove('nb-drop-child');
-    drag.line.remove();
-  }
-
-  #clearDropMarkers(drag: DragState): void {
-    drag.targetElement?.classList.remove('nb-drop-child');
-    drag.targetElement = null;
-    if (drag.line.isConnected) drag.line.remove();
-  }
-
-  #isDescendant(ancestorId: string, candidateId: string): boolean {
-    const block = findBlock(this.store.doc.blocks, ancestorId);
-    if (!block) return false;
-    const stack = [...block.children];
-    while (stack.length > 0) {
-      const item = stack.pop();
-      if (!item) continue;
-      if (item.id === candidateId) return true;
-      stack.push(...item.children);
-    }
-    return false;
-  }
 }
-
-/** ---- helpers without DOM ---- */
-
-function caretSelection(point: Point): EditorSelection {
-  return { anchor: point, focus: point };
-}
-
-// DOM positions use UTF-16 offsets, but a single deletion spans a grapheme.
-let graphemes: Intl.Segmenter | undefined;
 
 function appendParagraphAfter(doc: Doc, blockId: string): { doc: Doc; block: Block } {
   const block = createBlock('paragraph');
