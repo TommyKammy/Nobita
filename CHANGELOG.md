@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## [0.1.0](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.0) (2026-12-18)
 
-First release candidate for embedding Nobita in web applications. The document format is version 1.
+First release of Nobita for embedding in web applications. The document format is version 1.
 
 ### Editor
 

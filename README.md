@@ -44,7 +44,7 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
 
 ## Quick start
 
-**v0.1.0 release candidate** · [Changelog](CHANGELOG.md) · [Build and verify the archives](docs/release.md)
+**[Nobita v0.1.0](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.0)** · [Download standalone ZIP](https://github.com/TommyKammy/Nobita/releases/download/v0.1.0/nobita-0.1.0-standalone.zip) · [Changelog](CHANGELOG.md) · [Build and verify the archives](docs/release.md)
 
 To try the standalone build, extract `nobita-0.1.0-standalone.zip` and open `index.html`. The example keeps edits in memory. Use **Download JSON** before closing the page. To embed it, copy `nobita.global.js` alongside your HTML file and put this snippet in the body.
 
@@ -59,7 +59,7 @@ To try the standalone build, extract `nobita-0.1.0-standalone.zip` and open `ind
 
 For browser modules, serve `nobita.js` over HTTP(S) and use `import { createEditor } from './nobita.js'`. Both standalone builds include the styles, tables and database UI. Load one build per page. The optional dictionary is an ES module at `./locales/ja.js`. For collaboration, also serve `nobita.collaboration.js` in the editor's directory and supply an adapter.
 
-Examples with `@nobita/…` imports use a workspace or installed packages and an ESM bundler. The release candidate can be installed from [local package archives](docs/release.md#install-local-packages). Public registry availability is separate from the version in the manifests.
+Examples with `@nobita/…` imports use a workspace or installed packages and an ESM bundler. Download the package archives from [GitHub Releases](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.0) and [install them locally](docs/release.md#install-local-packages). Public registry availability is separate from the version in the manifests.
 
 ### Run from source
 
@@ -181,7 +181,7 @@ For remote selections, pass `awarenessPresence(awareness, user)` to the Yjs adap
 
 - Store Nobita JSON (`Doc.version = 1`) for full fidelity. Unversioned documents still load. Preserve the original bytes if a newer version is rejected. HTML and Markdown are export formats.
 - The host manages autosave, conflict handling, backups, media policy and collaboration transport. Keep peers on matching adapter versions. [Public API and versioning](docs/public-api.md#versioning-rules)
-- The release candidate was exercised with desktop Chrome and Chromium plus Firefox and WebKit smoke tests. Check system IMEs, mobile input and assistive technology in your host application.
+- v0.1.0 was exercised with desktop Chrome and Chromium plus Firefox and WebKit smoke tests. Check system IMEs, mobile input and assistive technology in your host application.
 - Large ungrouped tables are windowed. Grouped tables and boards mount every expanded row or card. Measure large groups and long collaborative text replacements with your own data.
 
 ## Storage
