@@ -51,42 +51,47 @@ async function titleRange(page: Page, end: number) {
   return title;
 }
 
+async function setupCell(page: Page, kind: 'table' | 'database', shared: boolean, anchor = 1, focus = 3) {
+  const ime = await setup(page, shared);
+  await page.evaluate(kind => {
+    window.__editor!.store.update(doc => ({
+      ...doc,
+      blocks: [{
+        id: 'grid', type: kind, text: [], children: [],
+        props: { [kind]: {
+          ...(kind === 'database' && { variant: kind }),
+          columns: [{ id: 'c', name: 'Col', type: 'text' }],
+          rows: [{ id: 'r', cells: { c: { text: 'AXYB' } } }],
+        } },
+      }],
+    }));
+    window.__changes = [];
+  }, kind);
+  const selector = kind === 'table' ? '.nb-table-cell' : '.nb-db-rich-text';
+  const cell = page.locator('#editor ' + selector).first();
+  await cell.click();
+  await cell.evaluate((el, { anchor, focus }) => {
+    const n = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
+    const root = el.getRootNode() as ShadowRoot & { getSelection(): Selection };
+    root.getSelection().setBaseAndExtent(n, anchor, n, focus);
+  }, { anchor, focus });
+  const check = async (text: string) => {
+    const expected = shared ? [text, text] : [text];
+    await expect(page.locator(selector)).toHaveText(expected);
+    expect(await page.locator('nobita-editor').evaluateAll((hosts, kind) => hosts.map(host =>
+      JSON.parse((host as typeof window.__host).value).blocks[0].props[kind].rows[0].cells.c.text
+    ), kind)).toEqual(expected);
+  };
+  return { ime, cell, check };
+}
+
 test.describe('Japanese composition', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Uses the Chromium IME protocol');
   for (const shared of [false, true]) {
     const mode = shared ? 'Yjs' : 'local';
     for (const kind of ['table', 'database'] as const) {
       test(mode + ' restores a selected ' + kind + ' cell on cancellation', async ({ page }) => {
-        const ime = await setup(page, shared);
-        await page.evaluate(kind => {
-          window.__editor!.store.update(doc => ({
-            ...doc,
-            blocks: [{
-              id: 'grid', type: kind, text: [], children: [],
-              props: { [kind]: {
-                ...(kind === 'database' && { variant: kind }),
-                columns: [{ id: 'c', name: 'Col', type: 'text' }],
-                rows: [{ id: 'r', cells: { c: { text: 'AXYB' } } }],
-              } },
-            }],
-          }));
-          window.__changes = [];
-        }, kind);
-        const selector = kind === 'table' ? '.nb-table-cell' : '.nb-db-rich-text';
-        const cell = page.locator('#editor ' + selector).first();
-        await cell.click();
-        await cell.evaluate(el => {
-          const n = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!;
-          const root = el.getRootNode() as ShadowRoot & { getSelection(): Selection };
-          root.getSelection().setBaseAndExtent(n, 1, n, 3);
-        });
-        const check = async (text: string) => {
-          const expected = shared ? [text, text] : [text];
-          await expect(page.locator(selector)).toHaveText(expected);
-          expect(await page.locator('nobita-editor').evaluateAll((hosts, kind) => hosts.map(host =>
-            JSON.parse((host as typeof window.__host).value).blocks[0].props[kind].rows[0].cells.c.text
-          ), kind)).toEqual(expected);
-        };
+        const { ime, cell, check } = await setupCell(page, kind, shared);
         await ime.start();
         await expect(cell).toHaveText('AにB');
         await ime.cancel();
@@ -144,6 +149,42 @@ test.describe('Japanese composition', () => {
       await checkBody(page, 'AXzYB', shared);
       expect(await page.evaluate(() => window.__editor!.doc.blocks[0]!.text)).toEqual([{ text: 'AXzYB' }]);
     });
+  }
+
+  for (const kind of ['table', 'database'] as const) {
+    for (const scenario of [
+      { name: 'prefix', anchor: 1, focus: 3, edits: ['ZAXYB'], selected: 'XY', next: 'ZAqB' },
+      { name: 'prefix and deletion', anchor: 3, focus: 1, edits: ['ZAXYB', 'ZAXB'], selected: 'X', next: 'ZAqB' },
+      { name: 'caret', anchor: 1, focus: 1, edits: ['ZAXYB'], selected: '', next: 'ZAqXYB' },
+    ]) {
+      test(`Yjs remaps cancelled ${kind} selection after peer ${scenario.name}`, async ({ page }) => {
+        const { anchor, focus, edits, selected, next } = scenario;
+        const { ime, cell, check } = await setupCell(page, kind, true, anchor, focus);
+        await ime.start();
+        const draft = anchor === focus ? 'AにXYB' : 'AにB';
+        await expect(cell).toHaveText(draft);
+        for (const text of edits) {
+          await page.evaluate(({ kind, text }) => {
+            const peer = (document.querySelector('#peer') as typeof window.__host).editor!;
+            peer.store.update(doc => {
+              const copy = structuredClone(doc);
+              copy.blocks[0]!.props[kind]!.rows[0]!.cells.c = { text };
+              return copy;
+            });
+          }, { kind, text });
+          await expect(cell).toHaveText(draft);
+        }
+        await ime.cancel();
+        await check(edits.at(-1)!);
+        expect(await cell.evaluate(el => {
+          const root = el.getRootNode() as ShadowRoot & { getSelection(): Selection };
+          const selection = root.getSelection();
+          return [selection.toString(), selection.anchorOffset > selection.focusOffset];
+        })).toEqual([selected, anchor > focus]);
+        await page.keyboard.type('q');
+        await check(next);
+      });
+    }
   }
 
   test('Yjs cancellation restores the original selection over a remote prefix', async ({ page }) => {

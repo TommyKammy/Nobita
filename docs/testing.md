@@ -28,10 +28,10 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 | Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
 | Lite at `1aef49c` | 80,458 | 14,909 | 37,250 | 128,681 |
 | Lite with split styles | 75,707 | 16,370 | 42,317 | 130,457 |
-| Full with shared host | 124,911 | 0 | 0 | 127,084 |
-| Lite with shared host | 76,578 | 16,289 | 42,824 | 131,976 |
-| React full | 125,732 | 0 | 0 | 127,905 |
-| React lite | 78,608 | 16,289 | 42,824 | 134,006 |
+| Full with shared host | 124,911 | 0 | 0 | 127,146 |
+| Lite with shared host | 76,578 | 16,289 | 42,824 | 132,037 |
+| React full | 125,732 | 0 | 0 | 127,967 |
+| React lite | 78,607 | 16,289 | 42,824 | 134,066 |
 
 Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 77,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views and their dedicated styles, database popovers and database DOM helpers stay out of the initial lite download.
 

@@ -9,7 +9,7 @@ import {
   type CompositionTarget,
   type RemoteDocUpdate,
 } from '@nobita/core';
-import { domPointToOffset, nativeSelection, offsetToDomPoint, saveCellSelection, selectionEndpoints } from './dom.js';
+import { domPointToOffset, nativeSelection, offsetToDomPoint, selectionEndpoints } from './dom.js';
 
 export function connect(
   adapter: CollaborationAdapter,
@@ -23,7 +23,8 @@ export function connect(
     capture = { capture: true, signal: events.signal };
   let composing: CompositionTarget | null = null;
   let compositionElement: HTMLElement | null = null;
-  let restoreCell: (() => void) | undefined;
+  let composingCell: ReturnType<typeof trackCell>;
+  let cellCopy: Node | undefined;
   let initial: RemoteDocUpdate['doc'] | undefined;
   const block = (id: string) =>
     root.querySelector<HTMLElement>('[data-block-id="' + CSS.escape(id) + '"]');
@@ -46,42 +47,25 @@ export function connect(
       cell?.closest<HTMLElement>('[data-block-id]')?.dataset.blockId;
     return { detail, rowId, columnId, id };
   }
-  const receive = ({
-    doc,
-    remapPoint,
-    remapCellOffset,
-    remapPageOffset,
-    history,
-    historySelection,
-  }: RemoteDocUpdate) => {
-    if (composing) return;
-    const active = root.activeElement?.classList.contains('nb-body');
-    const cell = root.activeElement?.closest<HTMLElement>(
-      '.nb-table-cell,.nb-db-rich-text'
-    );
+  // Each remote offset map applies to one update. Follow both endpoints
+  // through every update, even while the IME owns the visible cell.
+  function trackCell(cell: HTMLElement, anchor: number | null, focus: number | null) {
     const { detail, rowId, columnId, id } = targetOf(cell);
-    const sel = selectionEndpoints(root);
-    let restoreCell: (() => void) | undefined;
-    if (
-      cell &&
-      id &&
-      rowId &&
-      (columnId
-        ? remapCellOffset
-        : cell.matches('.nb-db-page-text') && remapPageOffset) &&
-      sel &&
-      cell.contains(sel.anchorNode) &&
-      cell.contains(sel.focusNode)
-    ) {
-      const remap = (node: Node, offset: number) => {
-        const at = domPointToOffset(cell, node, offset);
-        return columnId
-          ? remapCellOffset!(id, rowId, columnId, at)
-          : remapPageOffset!(id, rowId, at);
-      };
-      const anchor = remap(sel.anchorNode, sel.anchorOffset);
-      const focus = remap(sel.focusNode, sel.focusOffset);
-      restoreCell = () => {
+    if (!id || !rowId || (!columnId && !cell.matches('.nb-db-page-text'))) return;
+    return {
+      remap({ remapCellOffset, remapPageOffset }: RemoteDocUpdate) {
+        if (anchor === null || focus === null) return;
+        const map = (offset: number) => columnId
+          ? remapCellOffset?.(id, rowId, columnId, offset)
+          : remapPageOffset?.(id, rowId, offset);
+        const nextAnchor = map(anchor), nextFocus = map(focus);
+        if (nextAnchor === undefined || nextFocus === undefined) return;
+        anchor = nextAnchor;
+        focus = nextFocus;
+        return true;
+      },
+      restore() {
+        if (anchor === null || focus === null) return;
         const el = cell.isConnected
           ? cell
           : detail
@@ -91,7 +75,7 @@ export function connect(
             : columnId
               ? cellText(id, rowId, columnId)
               : null;
-        if (!el || anchor === null || focus === null) return;
+        if (!el) return;
         el.focus({ preventScroll: true });
         const a = offsetToDomPoint(el, anchor),
           f = offsetToDomPoint(el, focus);
@@ -101,10 +85,31 @@ export function connect(
           f.node,
           f.offset
         );
-      };
+      },
+    };
+  }
+  const receive = (update: RemoteDocUpdate) => {
+    if (composing) {
+      composingCell?.remap(update);
+      return;
+    }
+    const { doc, remapPoint, history, historySelection } = update;
+    const active = root.activeElement?.classList.contains('nb-body');
+    const cell = root.activeElement?.closest<HTMLElement>(
+      '.nb-table-cell,.nb-db-rich-text'
+    );
+    const sel = selectionEndpoints(root);
+    let range: ReturnType<typeof trackCell>;
+    if (cell && sel && cell.contains(sel.anchorNode) && cell.contains(sel.focusNode)) {
+      range = trackCell(
+        cell,
+        domPointToOffset(cell, sel.anchorNode, sel.anchorOffset),
+        domPointToOffset(cell, sel.focusNode, sel.focusOffset)
+      );
+      if (!range?.remap(update)) range = undefined;
     }
     store.applyRemote(doc, remapPoint, history, historySelection);
-    restoreCell?.();
+    range?.restore();
     if (active) restore();
   };
   store.setHistoryAdapter(adapter);
@@ -152,7 +157,10 @@ export function connect(
       composing = row
         ? { ...base, rowId: row, ...(col && { columnId: col }) }
         : base;
-      if (row && a !== b) restoreCell = saveCellSelection(text, { start: a, end: b });
+      if (row) {
+        composingCell = trackCell(text, a, b);
+        if (a !== b) cellCopy = text.cloneNode(true);
+      }
       if (row && a === b) {
         const target = composing;
         text.dispatchEvent(
@@ -199,14 +207,18 @@ export function connect(
         blockId: target.blockId,
         offset: target.from,
       });
-      // A native cancellation can change the DOM even when there is no
-      // new snapshot to publish. Restore both endpoints, including direction.
-      const cancelCell = !data && restoreCell;
-      restoreCell = undefined;
-      if (cancelCell) cancelCell();
+      // Chrome can drop the original selection from the DOM on cancel.
+      // Repair the draft first, then let the latest document win on render.
+      const cancelled = !data && composingCell;
+      if (cancelled && cellCopy) original?.replaceChildren(...cellCopy.childNodes);
+      composingCell = undefined;
+      cellCopy = undefined;
       if (data || update.doc !== initial) store.applyRemote(update.doc);
       initial = undefined;
-      if (cancelCell) return;
+      if (cancelled) {
+        cancelled.restore();
+        return;
+      }
       if (!data && target.rowId === undefined) {
         const start = { blockId: target.blockId, offset: target.from };
         const end = { ...start, offset: target.to };

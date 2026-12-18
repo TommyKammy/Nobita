@@ -223,7 +223,10 @@ final text is reconciled on `compositionend`.
 A cancelled composition can leave selected text missing from the DOM. The
 editor redraws the affected paragraph and restores the original selection.
 The shared adapters resolve both ends against peer edits. Table and database
-cells keep a DOM copy only while replacing a nonempty selection. Pending
+cells keep a DOM copy only while replacing a nonempty selection. During
+composition, each peer update moves both cell selection endpoints without
+redrawing the draft. On cancellation, the editor renders the latest document
+before restoring the selection, including its direction. Pending
 formatting at the caret applies to confirmed text and clears on cancellation.
 
 Title composition keeps the browser's draft visible while peer changes update
