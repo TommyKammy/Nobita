@@ -1,0 +1,52 @@
+[
+  {
+    "id": "backticks-in-code-block",
+    "doc": {
+      "version": 1,
+      "id": "instructions",
+      "title": "",
+      "blocks": [
+        {
+          "id": "example",
+          "type": "code",
+          "props": { "language": "text" },
+          "text": [{ "text": "手順\n```\n# 確認用" }],
+          "children": []
+        },
+        {
+          "id": "notice",
+          "type": "paragraph",
+          "props": {},
+          "text": [{ "text": "注意事項" }],
+          "children": []
+        }
+      ]
+    },
+    "markdown": "````text\n手順\n```\n# 確認用\n````\n\n注意事項\n",
+    "rendered": [
+      { "tag": "pre", "text": "手順\n```\n# 確認用", "code": ["手順\n```\n# 確認用"] },
+      { "tag": "p", "text": "注意事項", "code": [] }
+    ]
+  },
+  {
+    "id": "backtick-in-code-span",
+    "doc": {
+      "version": 1,
+      "id": "inline",
+      "title": "",
+      "blocks": [
+        {
+          "id": "example",
+          "type": "paragraph",
+          "props": {},
+          "text": [{ "text": "A`B", "marks": { "code": true } }],
+          "children": []
+        }
+      ]
+    },
+    "markdown": "``A`B``\n",
+    "rendered": [
+      { "tag": "p", "text": "A`B", "code": ["A`B"] }
+    ]
+  }
+]

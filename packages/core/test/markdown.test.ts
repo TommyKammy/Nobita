@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import examples from '../../../docs/fixtures/markdown-code.json';
 import { inlineToMarkdown, blocksToMarkdown, markdownToBlocks, parseInlineMarkdown } from '../src/markdown.js';
 import { createBlock, createDoc } from '../src/doc.js';
+import { parseDoc } from '../src/serialize.js';
 
 describe('inline markdown', () => {
   it('parses marks and links', () => {
@@ -164,6 +166,16 @@ describe('markdown serialization edge cases', () => {
   });
 });
 describe('literal code round trips', () => {
+  it.each(examples)('preserves the documented Markdown and block structure for $id', ({ doc, markdown }) => {
+    const input = parseDoc(doc);
+    expect(input).toEqual(doc);
+    expect(blocksToMarkdown(input)).toBe(markdown);
+    const { blocks } = markdownToBlocks(markdown);
+    // Markdown has no block IDs. All other fields, including code marks, must survive.
+    expect(blocks).toEqual(input.blocks.map(block => ({ ...block, id: expect.any(String) })));
+    expect(blocksToMarkdown(createDoc({ blocks }))).toBe(markdown);
+  });
+
   it('keeps intraword underscores and punctuation inside code spans', () => {
     expect(parseInlineMarkdown('a_b_c')).toEqual([{ text: 'a_b_c' }]);
     for (const text of ['[a]*_b_~', 'a`b', '`wrapped`', 'a\\b', '  pad  ']) {
