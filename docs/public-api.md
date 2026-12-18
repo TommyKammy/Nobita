@@ -78,7 +78,7 @@ these files directly. The core `DatabaseView` type is exported from
 | `autofocus` | `boolean` | Focus after mount |
 | `spellcheck` | `boolean` | Native spellcheck |
 | `historyLimit` | `number` | Undo history limit |
-| `virtualize` | `boolean \| { threshold?: number; overscanPx?: number }` | Window top-level blocks starting at 300 blocks, with 800 px overscan by default |
+| `virtualize` | `boolean \| { threshold?: number; overscanPx?: number }` | Window block lists at any depth (300 blocks) and ungrouped database tables (150 rows). An explicit threshold applies to both. Overscan defaults to 800 px per side. Set to `false` for full rendering. |
 | `collaboration` | `CollaborationAdapter \| null` | Connect an optional shared document adapter |
 | `databaseProvider` | `(query: string) => readonly DatabaseTarget[] \| Promise<readonly DatabaseTarget[]>` | Discover external relation targets |
 | `resolveDatabase` | `DatabaseResolver` | Synchronously return the database snapshot for an ID and optional page ID |

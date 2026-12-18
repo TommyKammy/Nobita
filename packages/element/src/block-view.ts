@@ -1,3 +1,4 @@
+import { ViewList, type Viewport } from './virtualizer.js';
 import { btn } from './button.js';
 import type { Block, CustomBlockType } from '@nobita/core';
 import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/core';
@@ -62,12 +63,30 @@ export interface DeferredRenderers {
   };
 }
 
-export interface BlockDisplayState {
-  isPrinting: boolean;
+export interface BlockDisplayState extends Viewport {
   renderers: (Renderers & { load?: never; print?: never }) | DeferredRenderers;
   custom: Map<CustomBlockType, CustomBlockRenderer>;
   databases: Map<string, DatabaseView['localState']>;
   revealed: WeakSet<Block['props']>;
+}
+
+export class BlockList extends ViewList<BlockView> {
+  syncBlocks(host: BlockHost, body: HTMLElement, blocks: readonly Block[], depth: number, display: BlockDisplayState, preserve = true) {
+    let number = 0, previous = -1;
+    this.sync(body, blocks, display, (index, view) => {
+      const block = blocks[index]!;
+      if (block.type === 'numbered' && previous !== index - 1) {
+        number = 0;
+        for (let i = index - 1; i >= 0 && blocks[i]!.type === 'numbered'; i--) number++;
+      }
+      previous = index;
+      number = block.type === 'numbered' ? number + 1 : 0;
+      const context = { depth, index, number };
+      if (!view) return new BlockView(host, block, context, display);
+      view.update(block, context, false, preserve);
+      return view;
+    }, preserve);
+  }
 }
 
 export class BlockView {
@@ -93,7 +112,7 @@ export class BlockView {
   #table: SimpleTableView | null = null;
   // The constructor's first #buildContent initializes this along with every rebuild.
   declare deferredView: ReturnType<DeferredRenderers['load']> | null;
-  #childViews = new Map<string, BlockView>();
+  #childViews?: BlockList;
   #context: BlockRenderContext | null = null;
   #markerKey = '';
 
@@ -126,7 +145,7 @@ export class BlockView {
     this.update(block, context, true);
   }
 
-  update(block: Block, context: BlockRenderContext, force = false): void {
+  update(block: Block, context: BlockRenderContext, force = false, preserve = true): void {
     const previous = this.block;
     const contextChanged =
       !this.#context ||
@@ -196,8 +215,11 @@ export class BlockView {
       }
     }
 
-    if (force || previous.children !== block.children) {
-      this.#syncChildren(block.children, context.depth + 1);
+    if ((block.children.length || this.#childViews) &&
+        (force || contextChanged || previous.children !== block.children)) {
+      (this.#childViews ??= new BlockList()).syncBlocks(
+        this.#host, this.#children, block.children, context.depth + 1, this.display, preserve
+      );
     }
   }
 
@@ -341,7 +363,8 @@ export class BlockView {
           focusAfter: () => host.focusAfterBlock(blockId),
         } satisfies DatabaseHost,
         block.props.database ?? createDatabaseData({ variant: 'database' }),
-        this.display.databases.get(blockId)
+        this.display.databases.get(blockId),
+        this.display
       );
       this.display.databases.delete(blockId);
       this.#database = view;
@@ -613,39 +636,6 @@ export class BlockView {
     this.#image.append(img, caption);
   }
 
-  #syncChildren(blocks: readonly Block[], depth: number): void {
-    if (blocks.length === 0 && this.#childViews.size === 0) return;
-    if (this.#childViews.size > 0) {
-      const ids = new Set(blocks.map(block => block.id));
-      for (const [id, view] of this.#childViews) {
-        if (ids.has(id)) continue;
-        view.destroy();
-        this.#childViews.delete(id);
-      }
-    }
-
-    let cursor = this.#children.firstChild;
-    let number = 0;
-    blocks.forEach((block, index) => {
-      number = block.type === 'numbered' ? number + 1 : 0;
-      let view = this.#childViews.get(block.id);
-      if (!view) {
-        view = new BlockView(this.#host, block, {
-          depth,
-          index,
-          number,
-        }, this.display);
-        this.#childViews.set(block.id, view);
-      }
-      if (view.element === cursor) {
-        cursor = cursor.nextSibling;
-      } else {
-        this.#children.insertBefore(view.element, cursor);
-      }
-      view.update(block, { depth, index, number });
-    });
-  }
-
   get textElement(): HTMLElement | null {
     return this.#text;
   }
@@ -681,7 +671,7 @@ export class BlockView {
       this.#caption.tabIndex = readonly ? -1 : 0;
     }
     this.#database?.setReadonly(readonly);
-    for (const view of this.#childViews.values()) view.setReadonly(readonly);
+    if (this.#childViews) for (const view of this.#childViews.values()) view.setReadonly(readonly);
   }
 
   caretOffset(): number {
@@ -701,8 +691,7 @@ export class BlockView {
     this.#database = null;
     this.#table?.destroy();
     this.#table = null;
-    for (const view of this.#childViews.values()) view.destroy(evicted);
-    this.#childViews.clear();
+    this.#childViews?.destroy(evicted);
     this.#host.unregisterView(this.id);
     this.element.remove();
   }

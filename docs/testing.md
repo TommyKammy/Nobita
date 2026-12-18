@@ -48,6 +48,17 @@ measure model work, and the Yjs case includes the local transaction and snapshot
 rebuild without network transport. These measurements complement the strict
 same-ID update check.
 
+Run `CHROME=1 node scripts/benchmark-rendering.mjs /path/to/reference` to compare
+the built standalone editors in two pages of one Chrome instance. The script uses a
+1440 × 1000 viewport and alternates the order after one warmup per version.
+It reports nearest-rank p50 and p95 for 20 samples per version (override with
+`ROUNDS`). Mount measures replacing an empty document with fresh IDs. Update changes
+one visible cell or child. Both include layout. Jump measures elapsed time until
+the final item is visible, including frame waits. Scroll reports the slowest
+of 12 consecutive 300 px steps per sample, from scroll event to layout. The
+script checks the edited text, last item and viewport content along the way.
+These measurements exclude network transfer and do not measure pixel presentation.
+
 ## Browser regression tests
 
 Build first for the distribution suite. It exercises the IIFE with the compiled Automerge adapter, the React wrapper, cross-tab Web Locks and the production demo. The optional smoke suite runs editing, deletion, menu and grid checks on Firefox and WebKit.

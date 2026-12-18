@@ -1,3 +1,4 @@
+import { windowThreshold, ViewList, type Viewport } from './virtualizer.js';
 export { styles } from './database-styles.js';
 import type { Translate } from './dictionary.js';
 import {
@@ -144,6 +145,7 @@ export class DatabaseView {
   #scrollElement: HTMLElement | null = null;
   #events = new AbortController();
   #contentEvents = new AbortController();
+  #rowViews: ViewList<{ element: HTMLTableRowElement; destroy(): void }> | undefined;
   #globalEvents = new AbortController();
   #readonlyActiveViewId: string | null = null;
   #groupOverrides = new Map<string, { hide?: boolean; collapsed?: boolean }>();
@@ -211,7 +213,12 @@ export class DatabaseView {
       groups: this.#groupOverrides, filters: this.#filterBarOpen };
   }
 
-  constructor(host: DatabaseHost, data: DatabaseData, state?: DatabaseView['localState']) {
+  constructor(
+    host: DatabaseHost,
+    data: DatabaseData,
+    state: DatabaseView['localState'] | undefined,
+    private viewport: Viewport
+  ) {
     if (state) {
       this.#searchQuery = state.query;
       this.#searchOpen = state.open;
@@ -451,6 +458,7 @@ export class DatabaseView {
   }
 
   focusCell(rowId: string, columnId: string, at: 'start' | 'end' = 'end'): void {
+    this.#rowViews?.reveal(rowId);
     const nodes = this.#cells.get(cellKey(rowId, columnId))?.[0];
     if (!nodes) return;
     const target = this.#readonly ? nodes.td : nodes.text ?? nodes.input ?? nodes.button ?? nodes.progress;
@@ -1272,6 +1280,12 @@ export class DatabaseView {
       this.#renderTableBody(columns, rows, opsColumnId, groupKey),
       this.#renderTableFoot(columns, rows, states, groupKey)
     );
+    if (this.#rowViews) {
+      const count = rows.length + 1;
+      const foot = table.tFoot!.rows;
+      table.setAttribute('aria-rowcount', String(count + foot.length));
+      for (let i = 0; i < foot.length; i++) foot[i]!.setAttribute('aria-rowindex', String(count + i + 1));
+    }
     return table;
   }
 
@@ -1396,8 +1410,33 @@ export class DatabaseView {
     groupKey?: string
   ): HTMLTableSectionElement {
     const tbody = document.createElement('tbody');
-    for (const row of rows) {
-      tbody.append(this.#renderTableRow(row, columns, opsColumnId));
+    if (groupKey === undefined && rows.length >= windowThreshold(this.viewport, 150)) {
+      const views = this.#rowViews = new ViewList<{ element: HTMLTableRowElement; destroy(): void }>();
+      this.#contentEvents.signal.addEventListener('abort', () => {
+        views.destroy();
+        this.#rowViews = undefined;
+      });
+      // Changes to order or membership rebuild the table. Value-only edits
+      // preserve the window, so read the current projection on each mount.
+      views.sync(tbody, rows, this.viewport, (index, existing) => {
+        if (existing) return existing;
+        const row = this.#rowsFor()[index]!;
+        const events = new AbortController();
+        const element = this.#renderTableRow(row, columns, opsColumnId, events.signal);
+        element.setAttribute('aria-rowindex', String(index + 2));
+        return {
+          element,
+          destroy: () => {
+            events.abort();
+            element.remove();
+            for (const column of columns) this.#cells.delete(cellKey(row.id, column.id));
+          },
+        };
+      }, true, () => [this.#active?.rowId,
+        (this.element.getRootNode() as ShadowRoot).activeElement?.closest('tr')?.dataset.rowId],
+        () => this.#syncSelectionVisuals());
+    } else {
+      for (const row of rows) tbody.append(this.#renderTableRow(row, columns, opsColumnId));
     }
     if (rows.length === 0) {
       const empty = el('tr', 'nb-db-empty-row');
@@ -1473,7 +1512,8 @@ export class DatabaseView {
   #renderTableRow(
     row: DatabaseRow,
     columns: readonly DatabaseColumn[],
-    opsColumnId: string | undefined
+    opsColumnId: string | undefined,
+    signal = this.#contentEvents.signal
   ): HTMLTableRowElement {
     const tr = document.createElement('tr');
     tr.dataset.rowId = row.id;
@@ -1490,7 +1530,7 @@ export class DatabaseView {
     }
     tr.append(handle);
     for (const column of columns) {
-      const td = this.#createCell(row, column);
+      const td = this.#createCell(row, column, signal);
       if (column.id === opsColumnId) {
         td.classList.add('has-row-ops');
         td.append(this.#renderRowOperations());
@@ -2063,7 +2103,7 @@ export class DatabaseView {
 
   /** ---- table cells ---- */
 
-  #createCell(row: DatabaseRow, column: DatabaseColumn): HTMLTableCellElement {
+  #createCell(row: DatabaseRow, column: DatabaseColumn, signal: AbortSignal): HTMLTableCellElement {
     const td = el('td', `nb-db-cell nb-db-cell-${column.type}`);
     td.dataset.rowId = row.id;
     td.dataset.columnId = column.id;
@@ -2079,9 +2119,9 @@ export class DatabaseView {
     }
 
     if (column.type === 'checkbox') {
-      this.#createCheckboxCell(td, nodes, row, column, cell);
+      this.#createCheckboxCell(td, nodes, row, column, cell, signal);
     } else if (column.type === 'progress') {
-      this.#createProgressCell(td, nodes, row, column, cell);
+      this.#createProgressCell(td, nodes, row, column, cell, signal);
     } else if (
       column.type === 'select' ||
       column.type === 'multi-select' ||
@@ -2089,11 +2129,11 @@ export class DatabaseView {
       column.type === 'people' || isComputedColumn(column) ||
       column.type === 'image'
     ) {
-      this.#createPickerCell(td, nodes, row, column, cell);
+      this.#createPickerCell(td, nodes, row, column, cell, signal);
     } else if (column.type === 'number' || column.type === 'date') {
-      this.#createValueCell(td, nodes, row, column, cell);
+      this.#createValueCell(td, nodes, row, column, cell, signal);
     } else {
-      this.#createTextCell(td, nodes, row, column, cell);
+      this.#createTextCell(td, nodes, row, column, cell, signal);
     }
 
     this.#registerCell(key, nodes);
@@ -2105,9 +2145,9 @@ export class DatabaseView {
     nodes: CellNodes,
     row: DatabaseRow,
     column: DatabaseColumn,
-    cell: DatabaseCell | undefined
+    cell: DatabaseCell | undefined,
+    signal: AbortSignal
   ): void {
-    const signal = this.#contentEvents.signal;
     const button = iconBtn('nb-db-check', 'check', column.name, {
       disabled: this.#readonly,
     });
@@ -2179,9 +2219,9 @@ export class DatabaseView {
     nodes: CellNodes,
     row: DatabaseRow,
     column: DatabaseColumn,
-    cell: DatabaseCell | undefined
+    cell: DatabaseCell | undefined,
+    signal: AbortSignal
   ): void {
-    const signal = this.#contentEvents.signal;
     const className =
       column.type === 'select'
         ? 'nb-db-select'
@@ -2227,9 +2267,9 @@ export class DatabaseView {
     nodes: CellNodes,
     row: DatabaseRow,
     column: DatabaseColumn,
-    cell: DatabaseCell | undefined
+    cell: DatabaseCell | undefined,
+    signal: AbortSignal
   ): void {
-    const signal = this.#contentEvents.signal;
     const control = el('div', 'nb-db-progress');
     control.setAttribute('role', 'slider');
     control.setAttribute('aria-valuemin', '0');
@@ -2370,9 +2410,9 @@ export class DatabaseView {
     nodes: CellNodes,
     row: DatabaseRow,
     column: DatabaseColumn,
-    cell: DatabaseCell | undefined
+    cell: DatabaseCell | undefined,
+    signal: AbortSignal
   ): void {
-    const signal = this.#contentEvents.signal;
     const input = el('input', 'nb-db-input');
     input.disabled = this.#readonly;
     input.setAttribute('aria-label', column.name);
@@ -2422,9 +2462,9 @@ export class DatabaseView {
     nodes: CellNodes,
     row: DatabaseRow,
     column: DatabaseColumn,
-    cell: DatabaseCell | undefined
+    cell: DatabaseCell | undefined,
+    signal: AbortSignal
   ): void {
-    const signal = this.#contentEvents.signal;
     const text = el('div', 'nb-db-text');
     text.contentEditable = this.#readonly ? 'false' : 'true';
     text.spellcheck = false;
