@@ -19,6 +19,8 @@
     "preview": "pnpm --filter @nobita/demo preview",
     "typecheck:public-api": "tsc -b packages/react && tsc -p tsconfig.public-api.json",
     "test:browser": "playwright test",
+    "release:check": "node scripts/check-release.mjs",
+    "release:prepare": "pnpm build && pnpm size --strict && pnpm size:lite && node scripts/prepare-release.mjs",
     "size": "node scripts/size-report.mjs",
     "size:lite": "node packages/element/scripts/lite-bundles.mjs",
     "bench": "node scripts/benchmark.mjs",

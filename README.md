@@ -15,7 +15,7 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
   <img src="docs/media/nobita-mobile.png" alt="Nobita on a mobile viewport" width="280" />
 </p>
 
-- **114.9 kB gzipped** standalone ESM editor, including the document model, rich-text tables, database views and virtualized rendering.
+- **115.2 kB gzipped** standalone ESM editor, including the document model, rich-text tables, database views and virtualized rendering.
 - **Zero external runtime dependencies** for the core and standalone editor. React, Yjs and Automerge integrations are optional packages.
 - **Shadow DOM web component** — host styles cannot leak in, editor styles cannot leak out.
 - **Plain JSON documents** — persist to localStorage, IndexedDB, your API, or a file.
@@ -44,12 +44,33 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
 
 ## Quick start
 
+**v0.1.0 release candidate** · [Changelog](CHANGELOG.md) · [Build and verify the archives](docs/release.md)
+
+To try the standalone build, extract `nobita-0.1.0-standalone.zip` and open `index.html`. The example keeps edits in memory. Use **Download JSON** before closing the page. To embed it, copy `nobita.global.js` alongside your HTML file and put this snippet in the body.
+
+```html
+<div id="note"></div>
+<script src="./nobita.global.js"></script>
+<script>
+  const editor = window.Nobita.createEditor(document.querySelector('#note'));
+  editor.focus();
+</script>
+```
+
+For browser modules, serve `nobita.js` over HTTP(S) and use `import { createEditor } from './nobita.js'`. Both standalone builds include the styles, tables and database UI. Load one build per page. The optional dictionary is an ES module at `./locales/ja.js`. For collaboration, also serve `nobita.collaboration.js` in the editor's directory and supply an adapter.
+
+Examples with `@nobita/…` imports use a workspace or installed packages and an ESM bundler. The release candidate can be installed from [local package archives](docs/release.md#install-local-packages). Public registry availability is separate from the version in the manifests.
+
+### Run from source
+
+Use Node.js 22.13 or later and pnpm 10.34.9.
+
 ```bash
-pnpm install
-pnpm dev          # demo at http://127.0.0.1:5173
-pnpm test         # core, storage, and collaboration adapter tests
-pnpm typecheck    # TypeScript 7 project build
+pnpm install --frozen-lockfile
 pnpm build        # packages + bundled editor + demo
+pnpm typecheck    # TypeScript 7 project build
+pnpm test         # core, storage, and collaboration adapter tests
+pnpm dev          # demo at http://127.0.0.1:5173
 ```
 
 ### Using the workspace demo
@@ -156,6 +177,13 @@ The editor options, custom element, and React wrapper accept a `collaboration` p
 
 For remote selections, pass `awarenessPresence(awareness, user)` to the Yjs adapter or provide a presence channel with `publish`, `subscribe`, and an optional local `user` to either adapter. The host owns the adapter and can reuse it after detaching the editor.
 
+## Compatibility and data ownership
+
+- Store Nobita JSON (`Doc.version = 1`) for full fidelity. Unversioned documents still load. Preserve the original bytes if a newer version is rejected. HTML and Markdown are export formats.
+- The host manages autosave, conflict handling, backups, media policy and collaboration transport. Keep peers on matching adapter versions. [Public API and versioning](docs/public-api.md#versioning-rules)
+- The release candidate was exercised with desktop Chrome and Chromium plus Firefox and WebKit smoke tests. Check system IMEs, mobile input and assistive technology in your host application.
+- Large ungrouped tables are windowed. Grouped tables and boards mount every expanded row or card. Measure large groups and long collaborative text replacements with your own data.
+
 ## Storage
 
 Hosts can read and write plain JSON documents through the editor API. Persistence adapters are packaged separately.
@@ -214,6 +242,8 @@ A document is deliberately simple, stable JSON:
 - `parseDoc()` validates unknown JSON before it reaches the editor, deduplicates block ids, and fills defaults.
 
 ### Data views
+
+**Keyboard navigation.** Tab enters the selected database view tab. Left and Right move focus with wraparound, and Home and End jump to either end. Enter or Space switches to the focused view. Activating the current tab opens its settings. Tab or Shift+Tab leaves the tab list. Read-only switches are local to the viewer.
 
 **Table** and **Database** are separate blocks.
 
@@ -513,7 +543,7 @@ Dark mode is built in (`theme="dark"` or `auto`). The shadow root uses `color-sc
 
 ## Testing
 
-On `e9458f0`, all 598 tests passed locally (165 core, 16 storage, 112 collaboration and 305 Playwright browser tests against the production bundle). CI also checks TypeScript, the public API, bundle sizes and browser performance. [PR #30 CI run](https://github.com/TommyKammy/Nobita/actions/runs/45928697279)
+The local v0.1.0 candidate passed 352 unit and integration tests, four benchmark checks and 468 browser tests against the compiled editor in Chromium. The same 468 browser cases also passed in Google Chrome. The optional smoke suite passed 28 cases across Firefox and WebKit. [Test procedures](docs/testing.md)
 
 ```bash
 pnpm typecheck
@@ -526,22 +556,14 @@ pnpm bench --strict
 
 ## Performance
 
-Measured locally on `e9458f0` in headless Chromium with the production bundle and a 1440 × 1000 viewport. The earlier measurement reused block IDs across five assignments and stopped when the setter returned. See [the current benchmark](docs/testing.md#performance-benchmark) for separate mount, replacement and layout timings. Large child lists and ungrouped database tables now have their own windows. See [large document comparisons](docs/testing.md#large-document-comparisons) for the rendering benchmark. [Benchmark script](scripts/benchmark.mjs)
+The v0.1.0 candidate was measured in headless Google Chrome 159 on macOS arm64 at 1440 × 1000. The table shows the median of six round medians, each with five same-ID `setDoc` calls. This measures incremental assignment. For first mount, replacement, layout and large database measurements see the [benchmark procedures](docs/testing.md#performance-benchmark) and [rendering scenarios](docs/testing.md#large-document-comparisons).
 
 | Top-level blocks | 200 | 1,000 | 3,000 | 10,000 |
 | --- | ---: | ---: | ---: | ---: |
-| Repeated document assignment | 0.4 ms | 0.7 ms | 1.2 ms | 3.3 ms |
+| Standalone ESM | 0.20 ms | 0.45 ms | 1.00 ms | 2.25 ms |
+| Standalone IIFE | 0.20 ms | 0.50 ms | 0.90 ms | 2.20 ms |
 
-Over 15 frames in the 10,000-block document, input took at most 2.5 ms and scrolling took at most 4.4 ms, with at most 86 top-level blocks mounted. Evaluating five formulas across 100 database rows took 0.30 ms (median of 15 evaluations).
-
-Opening the slash menu took 0.90 ms and filtering by `h1` took 0.20 ms both with and without a registered host command. Selecting and inserting the registered ticket card took 0.10 ms. Each figure is the median of seven round medians, with three warmups and 20 measured operations per round. [Slash menu benchmark](scripts/benchmark-slash-block.mjs)
-
-A separate local Chromium benchmark on the same revision measured a 40-row, four-column database mount and its block menu. Values are medians of nine run medians, including synchronous layout. Locale download time is excluded. [Dictionary benchmark procedure](docs/testing.md#dictionary-benchmark)
-
-| Operation | Default English | Japanese dictionary |
-| --- | ---: | ---: |
-| Mount database | 5.8 ms | 6.3 ms |
-| Open block menu | 0.7 ms | 1.6 ms |
+Over 15 frames in the ESM 10,000-block document, input took at most 3.7 ms and scrolling took at most 6.6 ms, with at most 86 top-level blocks mounted. Evaluating five formulas across 100 database rows took 0.30 ms (median of 15 evaluations).
 
 For earlier before/after comparisons, see the [single-block virtualization benchmark](https://github.com/TommyKammy/Nobita/pull/26) and the [bulk relation update benchmark](https://github.com/TommyKammy/Nobita/pull/25).
 
@@ -550,11 +572,11 @@ The following sizes are in bytes, measured on Node.js 22.23.5 using level-9 gzip
 | Artifact | Raw bytes | Gzip bytes |
 | --- | ---: | ---: |
 | Core public entry (bundled ESM) | 146,581 | 38,723 |
-| Editor ESM (`nobita.js`) | 407,674 | 114,867 |
-| Editor IIFE (`nobita.global.js`) | 407,986 | 115,013 |
+| Editor ESM (`nobita.js`) | 408,481 | 115,159 |
+| Editor IIFE (`nobita.global.js`) | 408,793 | 115,295 |
 | On-demand editor collaboration module | 10,824 | 4,246 |
 | Optional Japanese dictionary (`locales/ja.js`) | 17,199 | 5,107 |
-| Demo app main JavaScript bundle | 463,635 | 131,446 |
+| Demo app main JavaScript bundle | 464,459 | 131,707 |
 
 ## Repository layout
 
@@ -590,7 +612,7 @@ A command-by-command comparison with AFFiNE is in [docs/command-comparison.md](d
 ## Roadmap
 
 - Vue/Svelte wrappers (the web component already works in both).
-- Published packages and CDN builds.
+- Broader browser coverage and faster large grouped databases and collaborative edits.
 
 ## License
 

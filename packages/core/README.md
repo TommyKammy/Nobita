@@ -19,4 +19,4 @@ const markdown = blocksToMarkdown(restored);
 
 Use JSON to retain the complete block tree and typed properties. Use `EditorStore` when you also need editing history and change notifications. The main entry includes simple-table, database and workspace helpers. The `@nobita/core/collab-runtime` entry provides the shared runtime used by the collaboration adapters.
 
-See the [public API](../../docs/public-api.md) for more document and editing operations.
+See the [public API](https://github.com/TommyKammy/Nobita/blob/main/docs/public-api.md) for more document and editing operations.

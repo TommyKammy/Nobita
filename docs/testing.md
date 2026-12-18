@@ -12,7 +12,7 @@ pnpm test
 - package project builds and React/demo/D1 type checks
 - `pnpm typecheck:public-api`, which builds the element package and checks `tests/public-api/public-api.ts` against emitted declarations without the source export condition
 
-`pnpm test` runs the core and storage suites, the D1 Worker example against in-memory SQLite and the shared collaboration suite against the Yjs and Automerge adapters. On `e9458f0`, all 293 of those tests passed (165 core, 16 storage and 112 collaboration). The separate Playwright step passed 305 browser tests against the production bundle, bringing the local total to 598. [Test results](../README.md#testing)
+The v0.1.0 candidate passed 192 core tests, 24 storage tests and 136 tests covering collaboration and the D1 Worker example. The CI command also ran four benchmark checks and 468 Playwright tests against the compiled distribution. The separate Firefox and WebKit smoke run passed 28 cases, including keyboard activation of database views. [Release verification](release.md)
 
 ## Lightweight editor bundles
 
@@ -28,14 +28,14 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 | Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
 | Lite at `1aef49c` | 80,458 | 14,909 | 37,250 | 128,681 |
 | Lite with split styles | 75,707 | 16,370 | 42,317 | 130,457 |
-| Full with shared grid helpers | 123,737 | 0 | 0 | 125,972 |
-| Lite with shared grid helpers | 76,579 | 12,816 | 41,790 | 130,860 |
-| React full | 124,571 | 0 | 0 | 126,806 |
-| React lite | 78,607 | 12,816 | 41,790 | 132,888 |
+| Full with shared grid helpers | 124,008 | 0 | 0 | 126,243 |
+| Lite with shared grid helpers | 76,579 | 12,816 | 42,050 | 131,120 |
+| React full | 124,841 | 0 | 0 | 127,076 |
+| React lite | 78,607 | 12,816 | 42,050 | 133,148 |
 
 Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 77,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views and their dedicated styles, database popovers and database DOM helpers stay out of the initial lite download.
 
-The React measurements bundle the component from the public package exports and exclude React itself. Both pairs enforce the 20% initial saving and 5% total growth limits, and check that the database query module stays out of lite startup. The absolute 77,000-byte limit covers the imperative lite entry. The React lite entry saves 36.9% on startup and costs 4.8% more across all chunks. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
+The React measurements bundle the component from the public package exports and exclude React itself. Both pairs enforce the 20% initial saving and 5% total growth limits, and check that the database query module stays out of lite startup. The absolute 77,000-byte limit covers the imperative lite entry. The React lite entry saves 37.0% on startup and costs 4.8% more across all chunks. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
 
 Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, printing offscreen and pending blocks, editing, recovery, undo during loading, destruction and coexistence with the full editor.
 
@@ -127,7 +127,7 @@ pnpm size
 
 The report measures raw bytes and level-9 gzip for the bundled core public entry, standalone editor ESM, global IIFE, on-demand `nobita.collaboration.js` and the demo’s main JavaScript asset. It builds the core measurement in memory from the compiled public entry. Baseline entries are stored in [size-baseline.json](../benchmarks/size-baseline.json).
 
-On `e9458f0`, the local Node.js 22.23.5 build measured 114,636 B gzip for the standalone editor ESM and 132,463 B for the demo. The optional Japanese module measured 4,970 B gzip separately. To reproduce the locale measurement after building, run the following from the repository root. [All raw and gzip sizes](../README.md#performance)
+On the v0.1.0 candidate, Node.js 22.23.5 measured 115,159 B gzip for the standalone ESM, 115,295 B for the IIFE and 131,707 B for the demo. The optional Japanese module measured 5,107 B gzip separately. To reproduce the locale measurement after building, run the following from the repository root. [All raw and gzip sizes](../README.md#performance)
 
 ```bash
 node -e "const b = require('node:fs').readFileSync('packages/element/dist/locales/ja.js'); console.log(b.length, require('node:zlib').gzipSync(b, { level: 9 }).length)"

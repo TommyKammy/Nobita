@@ -2,7 +2,13 @@
   "name": "@nobita/collab-yjs",
   "version": "0.1.0",
   "type": "module",
+  "description": "Yjs collaboration adapter for the Nobita editor.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TommyKammy/Nobita.git",
+    "directory": "packages/collab-yjs"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
@@ -13,6 +19,7 @@
   },
   "files": [
     "dist",
+    "!dist/.tsbuildinfo",
     "src"
   ],
   "dependencies": {

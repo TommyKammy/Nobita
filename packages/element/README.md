@@ -22,7 +22,7 @@ editor.focus();
 
 Use `getDoc()` to read the current document, `setDoc(doc)` to replace it and `destroy()` when disposing of the host. For declarative markup, importing `@nobita/element` in a browser registers `<nobita-editor>`. Its `doc` property accepts a document or JSON string and its `nobita-change` event carries `detail.doc`. The `@nobita/element/styles` entry exports the editor CSS as the string `styles`.
 
-See the [public API](../../docs/public-api.md) for editor options, events and methods.
+See the [public API](https://github.com/TommyKammy/Nobita/blob/main/docs/public-api.md) for editor options, events and methods.
 
 ## Load tables and databases on demand
 
@@ -54,7 +54,7 @@ const unregister = editor.registerSlashBlock({
 
 Type `/案件` or `/ticket` in an empty paragraph with no children and choose **案件カード**. Continue typing in the paragraph after the card, or undo the insertion to return to the original empty paragraph. Call `unregister()` to remove the command from this editor.
 
-The runnable example adds a form for the ticket number and status, saves edits as Nobita JSON and reloads them. A client without the renderer can edit adjacent text and resave the document while preserving the card’s type and data. [Run the ticket card example](../../examples/ticket-card/README.md) · [Host code](../../examples/ticket-card/host.js) · [Host-defined block API](../../docs/public-api.md#host-defined-blocks)
+The runnable example adds a form for the ticket number and status, saves edits as Nobita JSON and reloads them. A client without the renderer can edit adjacent text and resave the document while preserving the card’s type and data. [Run the ticket card example](https://github.com/TommyKammy/Nobita/blob/main/examples/ticket-card/README.md) · [Host code](https://github.com/TommyKammy/Nobita/blob/main/examples/ticket-card/host.js) · [Host-defined block API](https://github.com/TommyKammy/Nobita/blob/main/docs/public-api.md#host-defined-blocks)
 
 ## Customize UI messages
 
@@ -68,4 +68,4 @@ import { ja } from '@nobita/element/locales/ja';
 createEditor(container, { dictionary: { ...ja, 'New Record': '案件を追加' } });
 ```
 
-See the [dictionary API](../../docs/public-api.md#ui-dictionaries) for custom elements and message placeholders.
+See the [dictionary API](https://github.com/TommyKammy/Nobita/blob/main/docs/public-api.md#ui-dictionaries) for custom elements and message placeholders.

@@ -20,4 +20,4 @@ const reader = new YjsCollaborationAdapter(replica);
 
 Attach the local adapter with `await editor.setCollaboration(writer)` (or `reader` on the second client). After the initial transfer, deliver Yjs updates through your provider. Persist Yjs state so future clients can rejoin the same history. Use the same adapter version on all peers.
 
-For remote selections, pass `awarenessPresence(awareness, user)` as the third constructor argument. On teardown, await `editor.setCollaboration(null)` before calling `adapter.destroy()`. See [collaborative editing](../../README.md#collaborative-editing) for editor lifecycle details.
+For remote selections, pass `awarenessPresence(awareness, user)` as the third constructor argument. On teardown, await `editor.setCollaboration(null)` before calling `adapter.destroy()`. See [collaborative editing](https://github.com/TommyKammy/Nobita/blob/main/README.md#collaborative-editing) for editor lifecycle details.

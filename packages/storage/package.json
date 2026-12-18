@@ -4,6 +4,11 @@
   "description": "Optional persistence adapters for Nobita plain-JSON documents.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TommyKammy/Nobita.git",
+    "directory": "packages/storage"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
@@ -17,7 +22,7 @@
       "import": "./dist/sql.js"
     }
   },
-  "files": ["dist", "src"],
+  "files": ["dist", "!dist/.tsbuildinfo", "src"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run"
