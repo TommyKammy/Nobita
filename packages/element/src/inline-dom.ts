@@ -10,6 +10,11 @@ import type { InlineMark, InlineRun, PageInfo } from '@nobita/core';
 import { isBlockElement, stripZeroWidth } from './dom.js';
 export { domPointToRunsOffset, runsOffsetToDomPoint } from './dom.js';
 
+// Clipboard HTML uses data-nb-* while live editor chips use data-*.
+function chipAttribute(element: Element, key: string) {
+  return element.getAttribute('data-nb-' + key) ?? element.getAttribute('data-' + key);
+}
+
 export function marksFromElement(element: Element, inherited?: InlineMark): InlineMark | undefined {
   const next: InlineMark = { ...inherited };
   const attr = element.getAttribute('data-mark');
@@ -28,18 +33,12 @@ export function marksFromElement(element: Element, inherited?: InlineMark): Inli
     next.strike = true;
   }
   if (tag === 'CODE') next.code = true;
-  const pageId =
-    element.getAttribute('data-nb-page-id') ??
-    element.getAttribute('data-page-id');
+  const pageId = chipAttribute(element, 'page-id');
   if (pageId) {
-    const pageTitle =
-      element.getAttribute('data-nb-page-title') ??
-      element.getAttribute('data-page-title') ??
+    const pageTitle = chipAttribute(element, 'page-title') ??
       element.textContent?.trim() ??
       'Untitled page';
-    const pageIcon =
-      element.getAttribute('data-nb-page-icon') ??
-      element.getAttribute('data-page-icon');
+    const pageIcon = chipAttribute(element, 'page-icon');
     next.page = {
       id: pageId,
       title: pageTitle || 'Untitled page',
@@ -51,15 +50,9 @@ export function marksFromElement(element: Element, inherited?: InlineMark): Inli
     const safe = safeHref(href);
     if (safe) next.link = safe;
   }
-  const mentionId =
-    element.getAttribute('data-nb-mention-id') ??
-    element.getAttribute('data-mention-id');
-  const mentionLabel =
-    element.getAttribute('data-nb-mention-label') ??
-    element.getAttribute('data-mention-label');
-  const mentionKind =
-    element.getAttribute('data-nb-mention-kind') ??
-    element.getAttribute('data-mention-kind');
+  const mentionId = chipAttribute(element, 'mention-id');
+  const mentionLabel = chipAttribute(element, 'mention-label');
+  const mentionKind = chipAttribute(element, 'mention-kind');
   if (mentionId && mentionLabel) {
     next.mention = {
       id: mentionId,
@@ -94,7 +87,7 @@ export function readRunsFromDom(root: HTMLElement): InlineRun[] {
 
   const flush = (): void => {
     if (!buffer) return;
-    const clean = buffer.replace(/\u200B|\uFEFF/gu, '');
+    const clean = stripZeroWidth(buffer);
     if (clean) {
       runs.push(bufferMarks ? { text: clean, marks: bufferMarks } : { text: clean });
     }
@@ -138,15 +131,9 @@ export function readRunsFromDom(root: HTMLElement): InlineRun[] {
     for (let child = element.firstChild; child; child = child.nextSibling) {
       walk(child, nextMarks);
     }
-    const mentionId =
-      element.getAttribute('data-nb-mention-id') ??
-      element.getAttribute('data-mention-id');
-    const mentionLabel =
-      element.getAttribute('data-nb-mention-label') ??
-      element.getAttribute('data-mention-label');
-    const pageId =
-      element.getAttribute('data-nb-page-id') ??
-      element.getAttribute('data-page-id');
+    const mentionId = chipAttribute(element, 'mention-id');
+    const mentionLabel = chipAttribute(element, 'mention-label');
+    const pageId = chipAttribute(element, 'page-id');
     // Distinct atomic reference elements stay separate even when metadata matches.
     if ((mentionId && mentionLabel) || pageId) flush();
   };
@@ -180,25 +167,11 @@ export function renderInlineRuns(
     if (marks) {
       const classes: string[] = [];
       const tokens: string[] = [];
-      if (marks.bold) {
-        classes.push('nb-m-bold');
-        tokens.push('bold');
-      }
-      if (marks.italic) {
-        classes.push('nb-m-italic');
-        tokens.push('italic');
-      }
-      if (marks.underline) {
-        classes.push('nb-m-underline');
-        tokens.push('underline');
-      }
-      if (marks.strike) {
-        classes.push('nb-m-strike');
-        tokens.push('strike');
-      }
-      if (marks.code) {
-        classes.push('nb-m-code');
-        tokens.push('code');
+      for (const key of BOOLEAN_MARK_KEYS) {
+        if (marks[key]) {
+          classes.push('nb-m-' + key);
+          tokens.push(key);
+        }
       }
       if (marks.link && !marks.page) {
         const safe = safeHref(marks.link);
@@ -219,23 +192,15 @@ export function renderInlineRuns(
         span.contentEditable = 'false';
       }
       if (marks.page) {
-        const info = resolvePage?.(marks.page.id) ?? null;
-        const displayTitle =
-          (info?.title ?? marks.page.title ?? run.text).trim() || 'Untitled page';
-        const displayIcon = (info?.icon ?? marks.page.icon ?? '').trim();
         classes.push('nb-m-page');
         span.dataset.pageId = marks.page.id;
-        span.dataset.pageTitle = displayTitle;
         span.dataset.pageFallbackTitle = marks.page.title;
         if (marks.page.icon) span.dataset.pageFallbackIcon = marks.page.icon;
-        if (displayIcon) span.dataset.pageIcon = displayIcon;
         span.dataset.atomicLength = String(run.text.length);
         span.dataset.modelText = run.text;
-        span.textContent = displayTitle;
-        span.title = displayTitle;
+        syncPageChip(span, resolvePage?.(marks.page.id));
         span.tabIndex = 0;
         span.setAttribute('role', 'link');
-        span.setAttribute('aria-label', `Open page: ${displayTitle}`);
         span.contentEditable = 'false';
       }
       if (classes.length > 0) span.className = classes.join(' ');
@@ -254,16 +219,19 @@ export function refreshInlinePageChips(
   for (const chip of container.querySelectorAll<HTMLElement>('.nb-m-page')) {
     const pageId = chip.dataset.pageId;
     if (!pageId) continue;
-    const info = resolvePage?.(pageId) ?? null;
-    const displayTitle =
-      (info?.title ?? chip.dataset.pageFallbackTitle ?? chip.dataset.modelText ?? '').trim() ||
-      'Untitled page';
-    const displayIcon = (info?.icon ?? chip.dataset.pageFallbackIcon ?? '').trim();
-    chip.textContent = displayTitle;
-    chip.dataset.pageTitle = displayTitle;
-    if (displayIcon) chip.dataset.pageIcon = displayIcon;
-    else delete chip.dataset.pageIcon;
-    chip.title = displayTitle;
-    chip.setAttribute('aria-label', `Open page: ${displayTitle}`);
+    syncPageChip(chip, resolvePage?.(pageId));
   }
+}
+
+function syncPageChip(chip: HTMLElement, info: PageInfo | null | undefined): void {
+  const displayTitle =
+    (info?.title ?? chip.dataset.pageFallbackTitle ?? chip.dataset.modelText ?? '').trim() ||
+    'Untitled page';
+  const displayIcon = (info?.icon ?? chip.dataset.pageFallbackIcon ?? '').trim();
+  chip.textContent = displayTitle;
+  chip.dataset.pageTitle = displayTitle;
+  if (displayIcon) chip.dataset.pageIcon = displayIcon;
+  else delete chip.dataset.pageIcon;
+  chip.title = displayTitle;
+  chip.setAttribute('aria-label', `Open page: ${displayTitle}`);
 }

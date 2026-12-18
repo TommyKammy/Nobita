@@ -1,3 +1,4 @@
+import { bindTitleInput } from './title-input.js';
 import { startBlockDrag } from './block-drag.js';
 import { deletionRange, isSlashPosition, markdownShortcut } from './input-rules.js';
 import { writeBlocksToClipboard, writeClipboardData, writePlainTextToClipboard } from './clipboard-write.js';
@@ -92,6 +93,7 @@ import {
   isNodeInside,
   nativeSelection,
   offsetToDomPoint,
+  placeCaret,
   selectionRect,
   selectionEndpoints,
   selectionRange,
@@ -253,6 +255,7 @@ export class EditorBase implements BlockHost {
   #readonly: boolean;
   #page!: HTMLElement;
   #title!: HTMLElement;
+  #syncTitle: (reset?: boolean) => void;
   #body!: HTMLElement;
   #tail!: HTMLElement;
   #overlay!: HTMLElement;
@@ -275,10 +278,9 @@ export class EditorBase implements BlockHost {
   #slash: SlashState | null = null;
   #mention: MentionState | null = null;
   #mentionQueryToken = 0;
-  #mentionSyncQueued = false;
+  #querySyncQueued = false;
   #pageLink: PageLinkState | null = null;
   #pageLinkQueryToken = 0;
-  #pageLinkSyncQueued = false;
   #drag: ReturnType<typeof startBlockDrag> | null = null;
   #selectedBlockIds = new Set<string>();
   #blockAnchorId: string | null = null;
@@ -404,6 +406,7 @@ export class EditorBase implements BlockHost {
     );
     this.#linkPopover = new LinkPopover(this.#overlay, this.t);
 
+    this.#syncTitle = bindTitleInput(this.#title, this.root, this.store);
     this.#bindTitle();
     this.#bindBody();
     const print = (enabled: boolean) => {
@@ -440,7 +443,16 @@ export class EditorBase implements BlockHost {
     this.#page.inert = !!adapter;
     this.collaborationReady = adapter ? import('./collaboration.js').then(({connect}) => {
       if (version !== this.#connectionVersion) return;
-      const disconnect = connect(adapter, this.store, this.root, this.#overlay, () => this.#restoreSelection(this.store.selection, true));
+      const disconnect = connect(adapter, this.store, this.root, this.#overlay,
+        (selection = this.store.selection, repaint) => {
+          if (repaint) this.#findView(repaint)?.renderRuns();
+          this.#restoreSelection(selection, true);
+        },
+        () => {
+          const marks = this.#pendingMarks;
+          this.#pendingMarks = undefined;
+          return marks;
+        });
       if (version === this.#connectionVersion) this.#disconnect = disconnect;
       else disconnect();
     }).finally(() => {
@@ -733,6 +745,7 @@ export class EditorBase implements BlockHost {
     this.#slash = null;
     this.#mention = null;
     this.#pageLink = null;
+    this.#syncTitle(true);
     this.#title.blur();
     this.store.replaceDoc(parsed, options);
     this.#syncBody(this.store.doc.blocks);
@@ -759,19 +772,16 @@ export class EditorBase implements BlockHost {
 
   focusTitle(): void {
     this.#title.focus();
-    const selection = nativeSelection(this.root);
-    if (!selection) return;
-    const range = document.createRange();
-    range.selectNodeContents(this.#title);
-    range.collapse(false);
-    selection.removeAllRanges();
-    selection.addRange(range);
+    placeCaret(this.#title, 'end');
   }
 
   setReadonly(readonly: boolean): void {
     if (this.#readonly === readonly) return;
     this.#readonly = readonly;
-    if (readonly) this.#drag?.cancel();
+    if (readonly) {
+      this.#drag?.cancel();
+      this.#syncTitle(true);
+    }
     if (!readonly) for (const state of this.#display.databases.values()) {
       state.view = null;
       state.groups.clear();
@@ -810,18 +820,16 @@ export class EditorBase implements BlockHost {
     this.#syncTitle();
   }
   undo(): boolean {
-    const titleFocused = this.root.activeElement === this.#title;
-    const changed = this.store.undo();
-    if (changed) {
-      if (titleFocused) this.focusTitle();
-      else this.#restoreHistorySelection();
-    }
-    return changed;
+    return this.#history(false);
   }
 
   redo(): boolean {
+    return this.#history(true);
+  }
+
+  #history(redo: boolean): boolean {
     const titleFocused = this.root.activeElement === this.#title;
-    const changed = this.store.redo();
+    const changed = redo ? this.store.redo() : this.store.undo();
     if (changed) {
       if (titleFocused) this.focusTitle();
       else this.#restoreHistorySelection();
@@ -1019,16 +1027,7 @@ export class EditorBase implements BlockHost {
     const offset = selection ? offsetInSelection(blockId, selection) : 0;
     const length = block ? runsLength(block.text) : 0;
 
-    if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey) {
-      event.preventDefault();
-      this.undo();
-      return;
-    }
-    if ((mod && event.key.toLowerCase() === 'z' && event.shiftKey) || (mod && event.key.toLowerCase() === 'y')) {
-      event.preventDefault();
-      this.redo();
-      return;
-    }
+    if (handleHistoryKey(event, redo => this.#history(redo))) return;
     if (mod && event.shiftKey) {
       const key = event.key.toLowerCase();
       const alignment: Record<string, TextAlign> = {
@@ -1610,12 +1609,12 @@ export class EditorBase implements BlockHost {
         if (this.#readonly) return;
         this.#composing = true;
         const selection = this.#currentSelection();
+        this.#compositionRange = selection;
         // Keep the native IME inside one editing node. The model owns the
         // original range until confirmation, including the text after it.
         if (selection && selection.anchor.blockId !== selection.focus.blockId) {
           const range = blockRange(this.doc.blocks, selection);
           if (range) {
-            this.#compositionRange = selection;
             this.#restoreSelection(caretSelection(range.start), true);
           }
         }
@@ -1634,9 +1633,13 @@ export class EditorBase implements BlockHost {
         this.#compositionBlockId = null;
         const range = this.#compositionRange;
         this.#compositionRange = null;
-        if (range && blockId) {
+        if (range && !event.data) {
+          this.#pendingMarks = undefined;
+          this.#findView(range.anchor.blockId)?.renderRuns();
           this.#restoreSelection(range, true);
-          if (event.data) this.#insertText(blockId, event.data, range);
+        } else if (range && (this.#pendingMarks || range.anchor.blockId !== range.focus.blockId)) {
+          this.#restoreSelection(range, true);
+          this.#insertText(range.anchor.blockId, event.data, range);
         } else if (blockId) this.domInput(blockId);
         this.#syncSlashMenu();
         this.#syncPlaceholders();
@@ -1863,32 +1866,9 @@ export class EditorBase implements BlockHost {
 
   #bindTitle(): void {
     const title = this.#title;
-    const saveTitle = () => {
-      if (this.#readonly) return;
-      const value = (title.textContent ?? '').replace(/\r?\n/gu, ' ');
-      this.store.update(doc => (doc.title === value ? doc : { ...doc, title: value }), {
-        mergeKey: 'title',
-        source: 'title',
-      });
-    };
-    title.addEventListener('compositionend', saveTitle);
-    title.addEventListener('input', event => {
-      if (!(event as InputEvent).isComposing) saveTitle();
-    });
     title.addEventListener('keydown', event => {
       if (this.#isComposingKey(event)) return;
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === 'z') {
-        event.preventDefault();
-        if (event.shiftKey) this.redo();
-        else this.undo();
-        return;
-      }
-      if (mod && event.key.toLowerCase() === 'y') {
-        event.preventDefault();
-        this.redo();
-        return;
-      }
+      if (handleHistoryKey(event, redo => this.#history(redo))) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         this.focus();
@@ -2044,12 +2024,6 @@ export class EditorBase implements BlockHost {
     this.#syncTitle();
     this.#syncPlaceholders();
     this.#options.onChange?.(change.doc, { source: change.source });
-  }
-
-  #syncTitle(): void {
-    const title = this.store.doc.title;
-    if ((this.#title.textContent ?? '') !== title) this.#title.textContent = title;
-    this.#title.contentEditable = this.#readonly ? 'false' : 'true';
   }
 
   #syncBody(blocks: readonly Block[], pins?: string[], preserveState = true): void {
@@ -2306,8 +2280,7 @@ export class EditorBase implements BlockHost {
   }
 
   #deleteSelection(): void {
-    this.#scheduleMentionSync();
-    this.#schedulePageLinkSync();
+    this.#scheduleQuerySync();
     const selection = this.#currentSelection();
     if (!selection || isCollapsed(selection)) return;
     const { doc, caret } = applyDeletion(this.store.doc, selection);
@@ -2379,8 +2352,7 @@ export class EditorBase implements BlockHost {
       this.#deleteSelection();
       return;
     }
-    this.#scheduleMentionSync();
-    this.#schedulePageLinkSync();
+    this.#scheduleQuerySync();
     const point = this.#pointFromCaret(blockId);
     const block = findBlock(this.doc.blocks, blockId);
     if (!block) return;
@@ -2669,7 +2641,7 @@ export class EditorBase implements BlockHost {
       return;
     }
 
-    if (!this.#readonly && handleHistoryKey(event, redo => (redo ? this.redo() : this.undo()))) {
+    if (!this.#readonly && handleHistoryKey(event, redo => this.#history(redo))) {
       return;
     }
 
@@ -3103,17 +3075,7 @@ export class EditorBase implements BlockHost {
       return;
     }
     if (this.#mention !== mention) return;
-    const selection = this.#currentSelection();
-    const active = this.root.activeElement;
-    if (
-      this.#readonly ||
-      !active ||
-      !this.#body.contains(active) ||
-      !selection ||
-      !isCollapsed(selection) ||
-      selection.anchor.blockId !== blockId ||
-      selection.anchor.offset < offset
-    ) {
+    if (this.#readonly || !this.#canOpenQuery(blockId, offset)) {
       this.#mention = null;
       return;
     }
@@ -3131,13 +3093,18 @@ export class EditorBase implements BlockHost {
     if (mention.query.length > 0) this.#syncMentionMenu(true);
   }
 
-  #scheduleMentionSync(): void {
-    if (!this.#mention || this.#mentionSyncQueued) return;
-    this.#mentionSyncQueued = true;
+  #scheduleQuerySync(): void {
+    if (this.#querySyncQueued || (!this.#mention && !this.#pageLink)) return;
+    this.#querySyncQueued = true;
     queueMicrotask(() => {
-      this.#mentionSyncQueued = false;
+      this.#querySyncQueued = false;
       if (this.#mention) this.#syncMentionMenu();
+      else if (this.#pageLink) this.#syncPageLinkMenu();
     });
+  }
+
+  #canOpenQuery(blockId: string, start: number): boolean {
+    return this.#body.contains(this.root.activeElement) && this.#queryCaret(blockId) >= start;
   }
 
   #queryCaret(blockId: string): number {
@@ -3251,16 +3218,7 @@ export class EditorBase implements BlockHost {
     if (this.#destroyed || this.#readonly || epoch !== this.#docEpoch || this.#pageLink !== state) {
       return;
     }
-    const selection = this.#currentSelection();
-    const active = this.root.activeElement;
-    if (
-      !active ||
-      !this.#body.contains(active) ||
-      !selection ||
-      !isCollapsed(selection) ||
-      selection.anchor.blockId !== blockId ||
-      selection.anchor.offset < state.start + state.triggerLength
-    ) {
+    if (!this.#canOpenQuery(blockId, state.start + state.triggerLength)) {
       this.#pageLink = null;
       return;
     }
@@ -3276,15 +3234,6 @@ export class EditorBase implements BlockHost {
       },
     });
     if (state.query.length > 0) this.#syncPageLinkMenu(true);
-  }
-
-  #schedulePageLinkSync(): void {
-    if (!this.#pageLink || this.#pageLinkSyncQueued) return;
-    this.#pageLinkSyncQueued = true;
-    queueMicrotask(() => {
-      this.#pageLinkSyncQueued = false;
-      if (this.#pageLink) this.#syncPageLinkMenu();
-    });
   }
 
   #syncPageLinkMenu(forceSearch = false): void {
@@ -3750,7 +3699,7 @@ export class EditorBase implements BlockHost {
   /** ---- selection plumbing ---- */
 
   #handleSelectionChange(): void {
-    if (this.#destroyed) return;
+    if (this.#destroyed || this.#composing) return;
     const selection = this.#currentSelection();
     this.#lastSelection = selection;
     if (selection) {

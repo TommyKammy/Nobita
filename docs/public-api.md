@@ -160,6 +160,7 @@ Filtering a stored image during display is silent and keeps the original documen
 ### Keyboard access
 
 - Use Shift+F10 for the block menu and Alt+F10 for the selection toolbar. Press Escape to dismiss it. Press Enter or Space on a page chip to open it.
+- Escape closes database view settings and returns focus to the view tab. While composing, the IME handles Escape. Clicking outside keeps focus at the click destination.
 - Tab and Shift+Tab leave a grid at its boundaries. With a table column handle or database column header focused, Alt+Left and Alt+Right change width in 10 px steps.
 - The row and card menus offer movement without dragging. A sort controls ordering when active. A card can also move to another group.
 

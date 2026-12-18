@@ -776,8 +776,10 @@ export class DatabaseView {
 
   #renderViewBar(view: DatabaseViewConfig): HTMLElement {
     const bar = el('div', 'nb-db-viewbar');
-    bar.setAttribute('role', 'tablist');
-    bar.setAttribute('aria-label', this.#host.t('Database views'));
+    const tabs = el('div', 'nb-db-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', this.#host.t('Database views'));
+    bar.append(tabs);
     for (const item of this.#query.views) {
       const button = btn('nb-db-viewtab', {
         title: item.name,
@@ -795,7 +797,7 @@ export class DatabaseView {
         },
         { signal: this.#events.signal }
       );
-      bar.append(button);
+      tabs.append(button);
     }
     if (!this.#readonly) {
       const add = btn('nb-db-viewtab nb-db-viewadd', {

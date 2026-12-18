@@ -86,6 +86,7 @@ export const styles: string = /* css */ `
   overflow-x: auto;
   scrollbar-width: none;
 }
+.nb-db-tabs { display: flex; gap: inherit; }
 .nb-db-viewbar::-webkit-scrollbar { display: none; }
 .nb-db-viewtab {
   display: inline-flex;
