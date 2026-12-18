@@ -327,9 +327,20 @@ test('peer marker tracks window scrolling outside the editor', async ({ page }) 
   });
   const marker = page.locator('#peer .nb-peer-selection');
   await expect(marker).toBeVisible();
-  const top = (await marker.boundingBox())!.y;
-  await page.evaluate(() => window.scrollBy(0, 100));
-  await expect.poll(async () => (await marker.boundingBox())!.y).toBeCloseTo(top - 100, 0);
+  // Scrolling replaces the marker. Resolve and measure it in the same browser task.
+  const position = () => page.evaluate(() => {
+    const current = document.querySelector('#peer')?.shadowRoot?.querySelector('.nb-peer-selection');
+    return { scrollY: window.scrollY, top: current?.getBoundingClientRect().top };
+  });
+  const before = await position();
+  if (before.top === undefined) throw new Error('Missing peer marker before scroll');
+  const distance = 100;
+  await page.evaluate(dy => window.scrollBy(0, dy), distance);
+  await expect.poll(position).toEqual({
+    scrollY: before.scrollY + distance,
+    top: expect.closeTo(before.top - distance, 0),
+  });
+  await expect(marker).toBeVisible();
 });
 test('Tab skips covered cells in both directions and leaves the merged table', async ({ page }) => {
   const table = grid('table', 2);
