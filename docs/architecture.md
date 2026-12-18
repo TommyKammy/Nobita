@@ -124,7 +124,9 @@ list and reuses views by id:
 - If the children array changed, child views are reconciled recursively.
 - Reordering mounted siblings moves their existing elements within the container.
 
-At 300 top-level blocks the default renderer switches to a viewport window with 800 px of overscan on each side. Spacer elements represent omitted ranges. The virtualizer maps descendant IDs to their top-level block and uses cumulative heights to locate the viewport. It pins active selections, IME composition, dragging and open record panels. Printing temporarily mounts the full document.
+The editor body and child lists share a keyed reconciler. Each list switches to a viewport window at 300 blocks with 800 px of overscan on each side. For two or more siblings, the count includes their immediate children. This also bounds work for a tree with 80 branches of 25 leaves each. Spacer elements represent omitted ranges. Each window maps descendant IDs to a sibling index and uses cumulative heights to locate the viewport. It pins selection endpoints, IME composition, dragging and open record panels. Revealing a descendant can mount multiple windows in succession. Printing temporarily mounts the full document.
+
+Ungrouped database tables use the same reconciler starting at 150 rows after filtering and sorting. They have a lower default because each row contains multiple cell controls. Navigation, range copy and statistics use the complete logical result. The active row stays mounted, and a newly mounted row reads the current projection. Eviction aborts the row's listeners and removes its cell references. A value edit patches mounted cells. Changes to membership, order or table structure rebuild the table window. An explicit `virtualize.threshold` replaces both defaults. Setting `virtualize: false` disables all windowing.
 
 Text edits copy the path to the changed block. If one path changed and its IDs, child layout and top-level type still match, the virtualizer reuses its index and cumulative heights. Bulk replacements rebuild the index directly. A ResizeObserver updates measured heights when content wraps or changes size. Model-based navigation can reveal an unmounted block with `scrollToBlock(id)`.
 
@@ -381,7 +383,7 @@ HTML strings, except for trusted static icon markup.
 
 ## Performance characteristics
 
-- Initial window construction indexes the document tree and estimates top-level heights. DOM work scales with mounted blocks and their children. The document model stays in memory.
+- Each window indexes IDs and estimates item heights. DOM work scales with mounted blocks and rows. The document model stays in memory.
 - A single-block edit still compares sibling references. It usually avoids rebuilding the index, allocating a height array and rendering offscreen views.
 - Multi-block selection indexes valid IDs in a single traversal. Range deletion removes the selected subtrees in one batch.
 - Collaborative diffs keep a longest increasing subsequence of retained sibling positions in place. The same calculation handles row and column order. Ordered lists take linear time and reorders take O(n log n) for this step. Replicas still rebuild their local snapshot after a change.
@@ -412,7 +414,7 @@ For built-in commands, the slash menu matches both translated and original Engli
 
 ## Known limitations
 
-- Windowing applies to top-level blocks. An individual large table or database still renders its own view.
+- Grouped database tables, boards and simple rich-text tables still mount all visible rows or cards. Group membership can repeat a row ID. Small sibling lists can still form a large deep tree. Native browser find and DOM queries only see mounted content.
 - The D1 adapter stores each document as a single JSON row. Database row-size limits apply to that payload. [Storage details](storage.md)
 - Database views support table and board layouts. Record pages store a rich-text body. Page navigation, document loading, collaboration transport and image storage belong to the host. Core supplies backlink, page-tree, search and Trash helpers.
 - The title and body are separate editing hosts, so a native text selection cannot span both.

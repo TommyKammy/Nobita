@@ -15,7 +15,7 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
   <img src="docs/media/nobita-mobile.png" alt="Nobita on a mobile viewport" width="280" />
 </p>
 
-- **114.6 kB gzipped** standalone ESM editor, including the document model, rich-text tables, database views and virtualized rendering.
+- **115.7 kB gzipped** standalone ESM editor, including the document model, rich-text tables, database views and virtualized rendering.
 - **Zero external runtime dependencies** for the core and standalone editor. React, Yjs and Automerge integrations are optional packages.
 - **Shadow DOM web component** — host styles cannot leak in, editor styles cannot leak out.
 - **Plain JSON documents** — persist to localStorage, IndexedDB, your API, or a file.
@@ -103,7 +103,7 @@ editor.focus();
 editor.insertMarkdown('## Pasted markdown\n\n- becomes\n- blocks');
 ```
 
-Documents with at least 300 top-level blocks render the visible window plus 800 px of overscan on each side. Pass `virtualize: { threshold, overscanPx }` to `createEditor` to tune the window, or `virtualize: false` to render every block. Search the document model and use `editor.scrollToBlock(id)` to reveal a result.
+The editor renders the visible window plus 800 px on each side for large block lists (300 blocks, including child lists) and ungrouped database tables (150 rows after filtering). A branching list can also qualify by counting its immediate children. Pass `virtualize: { threshold, overscanPx }` to `createEditor` to override both defaults, or `virtualize: false` to render all blocks and rows. Search the document model and use `editor.scrollToBlock(id)` to reveal a result.
 
 ### Lightweight embeds
 
@@ -526,7 +526,7 @@ pnpm bench --strict
 
 ## Performance
 
-Measured locally on `e9458f0` in headless Chromium with the production bundle and a 1440 × 1000 viewport. The earlier measurement reused block IDs across five assignments and stopped when the setter returned. See [the current benchmark](docs/testing.md#performance-benchmark) for separate mount, replacement and layout timings. Documents below the default 300-block threshold render in full. [Benchmark script](scripts/benchmark.mjs)
+Measured locally on `e9458f0` in headless Chromium with the production bundle and a 1440 × 1000 viewport. The earlier measurement reused block IDs across five assignments and stopped when the setter returned. See [the current benchmark](docs/testing.md#performance-benchmark) for separate mount, replacement and layout timings. Large child lists and ungrouped database tables now have their own windows. See [large document comparisons](docs/testing.md#large-document-comparisons) for the rendering benchmark. [Benchmark script](scripts/benchmark.mjs)
 
 | Top-level blocks | 200 | 1,000 | 3,000 | 10,000 |
 | --- | ---: | ---: | ---: | ---: |
@@ -549,12 +549,12 @@ The following sizes are in bytes, measured on Node.js 22.23.5 using level-9 gzip
 
 | Artifact | Raw bytes | Gzip bytes |
 | --- | ---: | ---: |
-| Core public entry (bundled ESM) | 146,023 | 38,252 |
-| Editor ESM (`nobita.js`) | 419,931 | 114,636 |
-| Editor IIFE (`nobita.global.js`) | 420,251 | 114,793 |
-| On-demand editor collaboration module | 8,362 | 3,314 |
-| Optional Japanese dictionary (`locales/ja.js`) | 16,730 | 4,970 |
-| Demo app main JavaScript bundle | 476,312 | 132,463 |
+| Core public entry (bundled ESM) | 146,581 | 38,723 |
+| Editor ESM (`nobita.js`) | 416,352 | 115,704 |
+| Editor IIFE (`nobita.global.js`) | 416,659 | 115,838 |
+| On-demand editor collaboration module | 10,230 | 4,042 |
+| Optional Japanese dictionary (`locales/ja.js`) | 17,199 | 5,107 |
+| Demo app main JavaScript bundle | 472,451 | 132,464 |
 
 ## Repository layout
 

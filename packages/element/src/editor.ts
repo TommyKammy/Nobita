@@ -1,6 +1,5 @@
 import { createTranslator, type NobitaDictionary, type Translate } from './dictionary.js';
 import type { CollaborationAdapter } from '@nobita/core';
-import { Virtualizer } from './virtualizer.js';
 import { mediaUrl, sanitizeBlocksMedia, sanitizeDatabaseMedia, type MediaUrlBlockedHandler, type MediaUrlKind, type MediaUrlSanitizer } from './media-policy.js';
 import {
   EditorStore,
@@ -77,7 +76,7 @@ import {
   type TextAlign,
   type TextColor,
 } from '@nobita/core';
-import { BlockView, type BlockDisplayState, type CustomBlockRenderer } from './block-view.js';
+import { BlockList, type BlockView, type BlockDisplayState, type CustomBlockRenderer } from './block-view.js';
 import type { BlockHost } from './bridge.js';
 import {
   readClipboardPayload,
@@ -271,11 +270,9 @@ export class EditorBase implements BlockHost {
   #tail!: HTMLElement;
   #overlay!: HTMLElement;
   #display: BlockDisplayState;
-  #views = new Map<string, BlockView>();
+  #views = new BlockList();
   #viewIndex = new Map<string, BlockView>();
-  #virtual: Virtualizer | undefined;
-  #layout: number[] = [];
-  #gaps: HTMLElement[] = [];
+  get #virtual() { return this.#display.windows.size > 0; }
   #syncedBlocks: readonly Block[] | null = null;
   #placeholderBlockId: string | null = null;
   #menu: Menu;
@@ -347,7 +344,21 @@ export class EditorBase implements BlockHost {
     renderers: BlockDisplayState['renderers'],
     installStyles: (root: ShadowRoot, signal: AbortSignal) => void
   ) {
-    this.#display = { renderers, isPrinting: false, custom: new Map(), databases: new Map(), revealed: new WeakSet() };
+    this.#display = {
+      virtualize: options.virtualize,
+      windows: new Set(),
+      syncBlockSelection: () => { if (this.#selectedBlockIds.size) this.#syncBlockSelection(); },
+      blockPins: () => {
+        const selection = this.#currentSelection() ?? this.#lastSelection;
+        const active = this.root.activeElement?.closest<HTMLElement>('.nb-block');
+        return [
+          this.#compositionBlockId, this.#drag?.blockId, active?.dataset.blockId, this.#focusedBlockId,
+          selection?.anchor.blockId, selection?.focus.blockId,
+          ...Array.from(this.#overlay.querySelectorAll<HTMLElement>('[data-record-owner]'), el => el.dataset.recordOwner),
+        ];
+      },
+      renderers, isPrinting: false, custom: new Map(), databases: new Map(), revealed: new WeakSet(),
+    };
     this.t = createTranslator(options.dictionary);
     this.#hostElement = host;
     this.#options = { ...options };
@@ -411,7 +422,6 @@ export class EditorBase implements BlockHost {
     const print = (enabled: boolean) => {
       if (this.#display.isPrinting === enabled) return;
       this.#display.isPrinting = enabled;
-      this.#layout = [];
       this.#syncBody(this.doc.blocks, []);
       renderers.print?.(this.#viewIndex, enabled);
     };
@@ -849,7 +859,7 @@ export class EditorBase implements BlockHost {
   }
 
   [rebindScrollParent](): void {
-    this.#virtual?.rebindParent();
+    for (const list of this.#display.windows) list.rebindParent();
   }
 
   destroy(): void {
@@ -858,7 +868,6 @@ export class EditorBase implements BlockHost {
     this.#unsubscribe();
     this.#unsubscribeSelection();
     this.setCollaboration(null);
-    this.#virtual?.destroy();
     this.#bodyEvents.abort();
     this.#menu.close(false);
     this.#mention = null;
@@ -868,8 +877,7 @@ export class EditorBase implements BlockHost {
     this.#endDrag();
     this.clearBlockSelection();
     this.#selectedBlockEls.clear();
-    for (const view of this.#views.values()) view.destroy();
-    this.#views.clear();
+    this.#views.destroy();
     this.#viewIndex.clear();
     this.#syncedBlocks = null;
     this.#placeholderBlockId = null;
@@ -2043,75 +2051,14 @@ export class EditorBase implements BlockHost {
   }
 
   #syncBody(blocks: readonly Block[], pins?: string[], preserveState = true): void {
-    const unchanged = blocks === this.#syncedBlocks;
-    if (unchanged && !pins) return;
-    this.#syncedBlocks = blocks;
-    const option = this.#options.virtualize;
-    const config = typeof option === 'object' ? option : undefined;
-    let layout: number[] | undefined;
-    if (!this.#display.isPrinting && option !== false && blocks.length >= (config?.threshold ?? 300)) {
-      this.#virtual ??= new Virtualizer(this.#body, Math.max(0, config?.overscanPx ?? 800),
-        () => { if (!this.#display.isPrinting) this.#syncBody(this.doc.blocks, []); });
-      const selection = this.#currentSelection() ?? this.#lastSelection;
-      const active = this.root.activeElement?.closest<HTMLElement>('.nb-block');
-      layout = this.#virtual.layout(blocks, [
-        this.#compositionBlockId, this.#drag?.blockId, active?.dataset.blockId, this.#focusedBlockId,
-        selection?.anchor.blockId, selection?.focus.blockId, ...(pins ?? []),
-        ...Array.from(this.#overlay.querySelectorAll<HTMLElement>('[data-record-owner]'), el => el.dataset.recordOwner),
-      ]);
-      if (unchanged && layout.length === this.#layout.length && layout.every((n, i) => n === this.#layout[i])) return;
-      this.#layout = layout;
-    } else if (!this.#display.isPrinting && this.#virtual) {
-      this.#virtual.destroy();
-      this.#virtual = undefined;
-      this.#layout = [];
+    if (blocks !== this.#syncedBlocks) {
+      this.#syncedBlocks = blocks;
+      this.#views.syncBlocks(this, this.#body, blocks, 0, this.#display, preserveState);
     }
-    const restoreAnchor = unchanged && this.#virtual?.anchor(this.#views.values());
-    for (const gap of this.#gaps) gap.remove();
-    this.#gaps.length = 0;
-    if (this.#views.size) {
-      const ids = new Set(layout ? layout.filter(i => i >= 0).map(i => blocks[i]!.id) : blocks.map(b => b.id));
-      for (const [id, view] of this.#views) {
-        if (ids.has(id)) continue;
-        this.#virtual?.unobserve(view.element);
-        view.destroy(preserveState && !!layout && !!this.#virtual?.has(id));
-        this.#views.delete(id);
-      }
+    // Revealing a parent can register another window containing the requested child.
+    if (pins) for (const list of this.#display.windows) {
+      if (!pins.length || pins.some(id => list.has(id))) list.refresh(pins);
     }
-    let cursor = this.#body.firstChild;
-    let number = 0, previous = -1;
-    const render = (block: Block, index: number) => {
-      if (block.type === 'numbered' && previous !== index - 1) {
-        number = 0;
-        for (let i = index - 1; i >= 0 && blocks[i]!.type === 'numbered'; i--) number++;
-      }
-      previous = index;
-      number = block.type === 'numbered' ? number + 1 : 0;
-      const context = { depth: 0, index, number };
-      let view = this.#views.get(block.id);
-      if (!view) {
-        view = new BlockView(this, block, context, this.#display);
-        this.#views.set(block.id, view);
-      }
-      if (view.element === cursor) cursor = cursor.nextSibling;
-      else this.#body.insertBefore(view.element, cursor);
-      view.update(block, context);
-      if (layout) this.#virtual!.observe(view.element);
-    };
-    if (!layout) { blocks.forEach(render); return; }
-    for (const index of layout) {
-      if (index >= 0) render(blocks[index]!, index);
-      else {
-        const gap = document.createElement('div');
-        gap.contentEditable = 'false';
-        gap.setAttribute('aria-hidden', 'true');
-        gap.style.height = -index + 'px';
-        this.#body.insertBefore(gap, cursor);
-        this.#gaps.push(gap);
-      }
-    }
-    if (restoreAnchor) restoreAnchor();
-    if (this.#selectedBlockIds.size) this.#syncBlockSelection();
   }
 
   /** Reveal a block (including a nested block) without changing the selection. */

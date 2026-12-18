@@ -307,7 +307,14 @@ input, select, textarea { font: inherit; color: inherit; }
   border: 1.5px solid currentColor;
 }
 
+.nb-block[data-type="numbered"] > .nb-row > .nb-marker {
+  flex-basis: auto;
+  width: max-content;
+  min-width: 26px;
+  padding-right: 4px;
+}
 .nb-number {
+  white-space: nowrap;
   min-width: 20px;
   padding-top: 0;
   font-size: 15px;
