@@ -28,14 +28,14 @@ Measured in bytes with Node 22.23.5, esbuild 0.28.2 and gzip level 9 per chunk.
 | Lite at `76e7f1e` | 80,258 | 14,802 | 36,869 | 129,513 |
 | Lite at `1aef49c` | 80,458 | 14,909 | 37,250 | 128,681 |
 | Lite with split styles | 75,707 | 16,370 | 42,317 | 130,457 |
-| Full with shared host | 124,911 | 0 | 0 | 127,146 |
-| Lite with shared host | 76,578 | 16,289 | 42,824 | 132,037 |
-| React full | 125,732 | 0 | 0 | 127,967 |
-| React lite | 78,607 | 16,289 | 42,824 | 134,066 |
+| Full with shared grid helpers | 123,737 | 0 | 0 | 125,972 |
+| Lite with shared grid helpers | 76,579 | 12,816 | 41,790 | 130,860 |
+| React full | 124,571 | 0 | 0 | 126,806 |
+| React lite | 78,607 | 12,816 | 41,790 | 132,888 |
 
 Each feature column measures the extra bytes when that feature is used first. Both use some of the same modules. The total includes all emitted chunks, including collaboration. CI limits the initial lite download to 77,000 bytes, requires at least a 20% initial reduction and allows at most 5% total growth relative to the full editor. It also checks that table and database views and their dedicated styles, database popovers and database DOM helpers stay out of the initial lite download.
 
-The React measurements bundle the component from the public package exports and exclude React itself. Both pairs enforce the 20% initial saving and 5% total growth limits, and check that the database query module stays out of lite startup. The absolute 77,000-byte limit covers the imperative lite entry. The React lite entry saves 37.5% on startup and costs 4.8% more across all chunks. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
+The React measurements bundle the component from the public package exports and exclude React itself. Both pairs enforce the 20% initial saving and 5% total growth limits, and check that the database query module stays out of lite startup. The absolute 77,000-byte limit covers the imperative lite entry. The React lite entry saves 36.9% on startup and costs 4.8% more across all chunks. The standalone collaboration module now has its own filename so the build no longer overwrites the compiled npm module.
 
 Run `NOBITA_TEST_BUNDLE=1 pnpm test:browser tests/browser/lite.spec.ts` after building to check actual browser requests, printing offscreen and pending blocks, editing, recovery, undo during loading, destruction and coexistence with the full editor.
 
@@ -67,7 +67,7 @@ Run `CHROME=1 node scripts/benchmark-react.mjs /path/to/reference` to compare co
 
 ## Browser regression tests
 
-Build first for the distribution suite. It exercises the IIFE with the compiled Automerge adapter, the React wrapper, cross-tab Web Locks and the production demo. The optional smoke suite runs editing, deletion, menu and grid checks on Firefox and WebKit.
+Build first for the distribution suite. The standalone grid tests load each of `nobita.js` and `nobita.global.js` in isolation and check editing, record details, readonly mode, table commands, focus and undo. They fail if the editor requests another script. The suite also exercises the IIFE with the compiled Automerge adapter, the React wrapper, cross-tab Web Locks and the production demo. The optional smoke suite runs editing, deletion, menu and grid checks on Firefox and WebKit.
 
 ```bash
 pnpm build

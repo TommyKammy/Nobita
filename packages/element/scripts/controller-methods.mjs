@@ -9,7 +9,7 @@ export const controllerMethods = [
   'startColumnId', 'endColumnId', 'startRowId', 'endRowId', 'defaultLabel', 'isReadonly',
   'onDismiss', 'pointerTarget', 'dismissOnInsideScroll',
   'getContentSignal', 'getEventsSignal', 'getSyncedData', 'getDetailElement', 'getScrollElement',
-  'getReadonly', 'getUploadImage', 'currentCell', 'commitCell', 'commitTextRuns', 'commitRowPage',
+  'currentCell', 'commitCell', 'commitTextRuns', 'commitRowPage',
   'commitColumnFields', 'commitDeletedRows', 'setPendingBoardFocus', 'addColumnOfType',
   'addFilterForColumn', 'setGroupProperty', 'setFilterTree', 'defaultGroupColumn', 'patchViewColumn',
   'applyFirst', 'formatSelect', 'decimalPatch', 'insertColumn', 'deleteColumn', 'focusAfter',
