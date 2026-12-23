@@ -194,3 +194,55 @@ test('HTML export preserves the attribute value and children exactly once', asyn
     return [...html.querySelectorAll<HTMLElement>('[data-block-id]')].map(el => el.dataset.blockId);
   })).toEqual([id, 'b']);
 });
+
+const paragraph = (id: string, children: unknown[] = []) => ({
+  id, type: 'paragraph', text: [{ text: id }], children,
+});
+
+test('partial deletion joins text and keeps trailing subtrees from each depth in order', async ({ page }) => {
+  const inner = paragraph('inner');
+  const middle = paragraph('middle');
+  const outer = paragraph('outer');
+  await load(page, [
+    paragraph('start', [paragraph('parent', [paragraph('end', [inner]), middle]), outer]),
+  ]);
+  await selectRange(page, 'start', 2, 'end', 1);
+  await page.keyboard.press('Backspace');
+  expect(await page.evaluate(() => window.__editor!.doc.blocks)).toMatchObject([
+    { id: 'start', text: [{ text: 'stnd' }], children: [inner, middle, outer] },
+  ]);
+});
+
+for (const action of ['paste', 'type', 'Backspace']) {
+  for (const nestedStart of [false, true]) {
+    const scenario = nestedStart ? 'keeps grandchildren before siblings' : 'retains children of a removed parent';
+    test(`${action} across nested blocks ${scenario}`, async ({ page }) => {
+      const g = paragraph('g');
+      const c2 = paragraph('c2', [paragraph('note')]);
+      const z = paragraph('z');
+      await load(page, nestedStart
+        ? [paragraph('a', [paragraph('c1', [g]), c2]), z]
+        : [paragraph('a'), paragraph('b', [paragraph('c1'), c2]), z]);
+      const blocks = () => page.evaluate(() => window.__editor!.doc.blocks);
+      const original = await blocks();
+      await selectRange(page, 'a', 0, 'c1', 2);
+      if (action === 'paste') {
+        await page.evaluate(() => {
+          const data = new DataTransfer();
+          data.setData('text/plain', 'X');
+          window.__editor!.root.activeElement!.dispatchEvent(new ClipboardEvent('paste', {
+            clipboardData: data, bubbles: true, cancelable: true,
+          }));
+        });
+      } else if (action === 'type') await page.keyboard.type('X');
+      else await page.keyboard.press('Backspace');
+
+      expect(await blocks()).toMatchObject([
+        { id: 'a', children: nestedStart ? [g, c2] : [c2] }, z,
+      ]);
+      expect(await texts(page)).toEqual([action === 'Backspace' ? '' : 'X', 'z']);
+      await page.evaluate(() => window.__editor!.undo());
+      expect(await blocks()).toEqual(original);
+    });
+  }
+}
