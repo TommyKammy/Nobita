@@ -1,6 +1,6 @@
-# Preparing Nobita v0.1.0
+# Preparing Nobita v0.1.1
 
-This procedure creates a local release candidate. It does not create a Git tag, push a commit, publish packages or contact a registry for publication. The six package versions are `0.1.0`. The saved JSON document version remains `1`.
+This procedure creates a local release candidate. It does not create a Git tag, push a commit, publish packages or contact a registry for publication. The six package versions are `0.1.1`. The saved JSON document version remains `1`.
 
 ## Build and check
 
@@ -17,12 +17,12 @@ pnpm release:check
 
 Set `BENCH_BASE_REF` to a local reference or commit before running the CI command to compare against that revision. Use `CHROME=1 pnpm release:check` to use installed Google Chrome. The browser check unzips the actual archive, opens the offline example, edits and downloads a note, then reads it back through the ES module with the Japanese dictionary.
 
-`release:prepare` builds the packages and demo, runs both size checks, creates the standalone ZIP and runs `pnpm pack` for each package. It checks the packed versions, internal dependency versions, exported files, licenses, READMEs and exclusion of the compiler cache. It replaces the generated files for the same version under `dist/release/nobita-0.1.0/`. Keep any previously distributed candidate outside that directory.
+`release:prepare` builds the packages and demo, runs both size checks, creates the standalone ZIP and runs `pnpm pack` for each package. It checks the packed versions, internal dependency versions, exported files, licenses, READMEs and exclusion of the compiler cache. It replaces the generated files for the same version under `dist/release/nobita-0.1.1/`. Keep any previously distributed candidate outside that directory.
 
 | File | Contents |
 | --- | --- |
-| `nobita-0.1.0-standalone.zip` | Offline HTML example, classic script, ES module, optional collaboration module, Japanese dictionary, source maps, guide, changelog and license |
-| `nobita-*-0.1.0.tgz` | Six separate package archives for core, element, storage, React, Yjs and Automerge |
+| `nobita-0.1.1-standalone.zip` | Offline HTML example, classic script, ES module, optional collaboration module, Japanese dictionary, source maps, guide, changelog and license |
+| `nobita-*-0.1.1.tgz` | Six separate package archives for core, element, storage, React, Yjs and Automerge |
 | `SHA256SUMS` | SHA-256 digests of the ZIP and all six package archives |
 
 To check the complete download independently, run `shasum -a 256 -c SHA256SUMS` in the directory containing all seven archives, or use `sha256sum -c SHA256SUMS` on Linux. If you downloaded just the ZIP, compare its digest to its line in the manifest.
@@ -32,8 +32,8 @@ To check the complete download independently, run `shasum -a 256 -c SHA256SUMS` 
 In a separate application with a package.json, replace the path with the location of the extracted release files. npm can install these two archives together without a registry lookup for the core.
 
 ```sh
-D=/path/to/nobita-0.1.0
-npm install "$D/nobita-core-0.1.0.tgz" "$D/nobita-element-0.1.0.tgz"
+D=/path/to/nobita-0.1.1
+npm install "$D/nobita-core-0.1.1.tgz" "$D/nobita-element-0.1.1.tgz"
 ```
 
 Use an ESM bundler with the [editor example](../packages/element/README.md). For Lite, use `@nobita/element/lite`, enable code splitting and deploy all emitted chunks. Test editing, saving version-1 JSON, reloading, undo, keyboard navigation through a database and loading a table offline after the relevant chunks have been cached.

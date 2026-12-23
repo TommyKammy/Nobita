@@ -1,6 +1,6 @@
 {
   "name": "@nobita/storage",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Optional persistence adapters for Nobita plain-JSON documents.",
   "type": "module",
   "license": "MIT",

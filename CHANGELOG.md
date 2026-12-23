@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.1) (2026-12-23)
+
+### Fixed
+
+- Deleting a selection that ends in a nested block now preserves unselected descendants in their original order. This also applies when typing or pasting over a selection. The document format remains version 1. ([#63](https://github.com/TommyKammy/Nobita/issues/63), [#64](https://github.com/TommyKammy/Nobita/pull/64))
+
+### Documentation
+
+- Documented Markdown code delimiters and added [compatibility fixtures](docs/markdown-compatibility.md) for host applications. ([#62](https://github.com/TommyKammy/Nobita/pull/62))
+
 ## [0.1.0](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.0) (2026-12-18)
 
 First release of Nobita for embedding in web applications. The document format is version 1.
