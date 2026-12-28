@@ -3,7 +3,7 @@ import type {
   DocSummary,
   SaveDocumentOptions,
   StoredDoc,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { DocumentConflictError } from './errors.js';
 import { assertDoc, assertVersion, cloneDoc } from './validate.js';
 

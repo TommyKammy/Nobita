@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { MediaUrlKind } from '@nobita/element';
+import type { MediaUrlKind } from '@nobita-editor/element';
 import { focusBlock, openFixture } from './helpers';
 
 const external = 'https://media.invalid/tracker.png';

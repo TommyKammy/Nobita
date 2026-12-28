@@ -81,8 +81,8 @@ To delete the example document, send `DELETE /docs/demo` with the same bearer to
 In your browser app, place a `<nobita-editor></nobita-editor>` element on the page and import the example’s `client.ts` from your entry point. The local demo token below is for development.
 
 ```ts
-import { createDoc } from '@nobita/core';
-import { defineNobitaEditor, type NobitaChangeDetail, type NobitaEditorElement } from '@nobita/element';
+import { createDoc } from '@nobita-editor/core';
+import { defineNobitaEditor, type NobitaChangeDetail, type NobitaEditorElement } from '@nobita-editor/element';
 import { createCloudflareStore } from './client';
 
 const store = createCloudflareStore({
@@ -134,7 +134,7 @@ For a custom block, register its renderer and slash command on the mounted eleme
 ## Typecheck
 
 ```bash
-pnpm --filter @nobita/example-cloudflare-d1 typecheck
+pnpm --filter @nobita-editor/example-cloudflare-d1 typecheck
 ```
 
 The example declares only the small D1 surface it uses, so it does not require `@cloudflare/workers-types`. In a real project, replace those declarations with `wrangler types`.

@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { NobitaEditor } from '@nobita/element/lite';
+import type { NobitaEditor } from '@nobita-editor/element/lite';
 import { buildExample } from '../../packages/element/scripts/lite-bundles.mjs';
 
 declare global {
   interface Window {
     liteEditor: NobitaEditor;
-    loadFull: () => Promise<typeof import('@nobita/element')>;
+    loadFull: () => Promise<typeof import('@nobita-editor/element')>;
   }
 }
 

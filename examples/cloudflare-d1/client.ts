@@ -1,4 +1,4 @@
-import { HttpDocumentStore } from '@nobita/storage';
+import { HttpDocumentStore } from '@nobita-editor/storage';
 
 export interface CloudflareStoreOptions {
   /** Worker URL, for example `http://127.0.0.1:8787`. */

@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/element",
+  "name": "@nobita-editor/element",
   "version": "0.1.1",
   "description": "Embeddable Notion-like block editor as a zero-dependency web component.",
   "type": "module",
@@ -45,7 +45,7 @@
     "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
-    "@nobita/core": "workspace:*"
+    "@nobita-editor/core": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -29,7 +29,7 @@ import {
   parseInlineRuns,
   plainText,
   safeImageSrc,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   DatabaseCell,
   DatabaseColumn,
@@ -42,7 +42,7 @@ import type {
   DatabaseViewColumn,
   InlineRun,
   PageInfo,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { handleHistoryKey, imeKey, nativeSelection, placeCaret } from './dom.js';
 import { beginWindowDrag, pointAnchor, resizeKeys } from './floating.js';
 import { iconSpan } from './icons.js';

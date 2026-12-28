@@ -3,13 +3,13 @@ import {
   createDatabaseRow,
   databaseCellDisplay,
   databaseSorts,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   DatabaseCell,
   DatabaseColumn,
   DatabaseRow,
   DatabaseView as DatabaseViewConfig,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { handleHistoryKey, placeCaret } from './dom.js';
 import { pointAnchor, type FloatingAnchor } from './floating.js';
 import { iconSpan } from './icons.js';

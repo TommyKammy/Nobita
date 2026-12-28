@@ -8,7 +8,7 @@ import {
   type PeerPresence,
   type CompositionTarget,
   type RemoteDocUpdate,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { domPointToOffset, nativeSelection, offsetToDomPoint, selectionEndpoints } from './dom.js';
 
 export function connect(

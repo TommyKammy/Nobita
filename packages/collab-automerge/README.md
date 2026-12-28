@@ -1,12 +1,12 @@
-# @nobita/collab-automerge
+# @nobita-editor/collab-automerge
 
-Connects a Nobita document to Automerge for concurrent editing, offline merging and local undo/redo. The adapter depends on `@nobita/core` and `fast-diff`. Its peer dependency is `@automerge/automerge@^3.5.0`. The host stores and transports the binary snapshots.
+Connects a Nobita document to Automerge for concurrent editing, offline merging and local undo/redo. The adapter depends on `@nobita-editor/core` and `fast-diff`. Its peer dependency is `@automerge/automerge@^3.5.0`. The host stores and transports the binary snapshots.
 
 ## Initialize once and merge a peer’s changes
 
 ```ts
-import { createDoc } from '@nobita/core';
-import { AutomergeCollaborationAdapter } from '@nobita/collab-automerge';
+import { createDoc } from '@nobita-editor/core';
+import { AutomergeCollaborationAdapter } from '@nobita-editor/collab-automerge';
 
 const first = new AutomergeCollaborationAdapter(createDoc({ title: 'Notes' }));
 const second = new AutomergeCollaborationAdapter(first.save());

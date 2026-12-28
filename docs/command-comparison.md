@@ -307,7 +307,7 @@ the editor core just for parity:
   `Enter` to insert after, `Backspace`/`Delete` batch delete, `Mod+D` batch
   duplicate, batch `copy`/`cut`/`paste`, multi-block drag, and non-text block
   selection for `divider`/`image`/`table`/`database`/`page`).
-- ✅ **Page workspace primitives (`[[` links, backlinks, page tree)**: `PageProvider`, `[[` inline page picker with create-on-the-fly and `[[Title]]` conversion, `/page` and `/new-page` slash commands, atomic inline page chips (`marks.page`) with live `resolvePage` refresh, plus DOM-free `@nobita/core` backlink index, cycle-safe page tree, breadcrumbs, reparent validation and full-text search wired into the demo workspace.
+- ✅ **Page workspace primitives (`[[` links, backlinks, page tree)**: `PageProvider`, `[[` inline page picker with create-on-the-fly and `[[Title]]` conversion, `/page` and `/new-page` slash commands, atomic inline page chips (`marks.page`) with live `resolvePage` refresh, plus DOM-free `@nobita-editor/core` backlink index, cycle-safe page tree, breadcrumbs, reparent validation and full-text search wired into the demo workspace.
 
 ### P0 — remaining small wins
 

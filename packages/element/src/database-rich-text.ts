@@ -9,8 +9,8 @@ import {
   normalizeMark,
   runsLength,
   toggleMarkInRange,
-} from '@nobita/core';
-import type { InlineMark, MarkPatch, PageInfo } from '@nobita/core';
+} from '@nobita-editor/core';
+import type { InlineMark, MarkPatch, PageInfo } from '@nobita-editor/core';
 import { saveCellSelection, selectionRange } from './dom.js';
 import { placeFloating } from './floating.js';
 import { formattingControls } from './formatting-controls.js';

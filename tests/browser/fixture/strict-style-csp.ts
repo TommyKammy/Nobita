@@ -1,6 +1,6 @@
-import { createBlock, createDoc } from '@nobita/core';
-import { createEditor } from '@nobita/element';
-import { registerTableOfContents } from '@nobita/element/table-of-contents';
+import { createBlock, createDoc } from '@nobita-editor/core';
+import { createEditor } from '@nobita-editor/element';
+import { registerTableOfContents } from '@nobita-editor/element/table-of-contents';
 
 const violations: string[] = [];
 document.addEventListener('securitypolicyviolation', event => violations.push(event.effectiveDirective));

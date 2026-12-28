@@ -3,8 +3,8 @@ import {
   type NobitaEditor,
   type NobitaEditorElement,
   type NobitaChangeDetail,
-} from '@nobita/element';
-import { DatabaseEvalContext, type DatabaseData, createBlock, createDoc, type Doc } from '@nobita/core';
+} from '@nobita-editor/element';
+import { DatabaseEvalContext, type DatabaseData, createBlock, createDoc, type Doc } from '@nobita-editor/core';
 
 declare global {
   interface Window {

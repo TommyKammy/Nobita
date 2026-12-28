@@ -6,29 +6,29 @@ Use the package entry points declared in each package’s `exports` map. The cor
 
 | Package | Entry | Purpose |
 | --- | --- | --- |
-| `@nobita/core` | `@nobita/core` | Document model, commands, serialization, Markdown/HTML |
-| `@nobita/element` | `@nobita/element` | Editor, web component, clipboard helpers, icons |
-| `@nobita/element` | `@nobita/element/lite` | Imperative editor with on-demand table and database views |
-| `@nobita/element` | `@nobita/element/table-of-contents` | Optional table of contents |
-| `@nobita/element` | `@nobita/element/styles` | Named `styles` CSS string for host integrations |
-| `@nobita/element` | `@nobita/element/locales/ja` | Named `ja` export with Japanese UI messages |
-| `@nobita/react` | `@nobita/react` | React wrapper around `<nobita-editor>` |
-| `@nobita/react` | `@nobita/react/lite` | React wrapper around `<nobita-editor-lite>` with on-demand table and database views |
-| `@nobita/storage` | `@nobita/storage` | Optional persistence adapters |
-| `@nobita/storage` | `@nobita/storage/sql` | SQL document store, schema and driver types |
-| `@nobita/core` | `@nobita/core/collab-runtime` | Shared adapter implementation and backend/presence contracts |
-| `@nobita/collab-yjs` | `@nobita/collab-yjs` | Yjs adapter and awareness binding |
-| `@nobita/collab-automerge` | `@nobita/collab-automerge` | Automerge adapter |
+| `@nobita-editor/core` | `@nobita-editor/core` | Document model, commands, serialization, Markdown/HTML |
+| `@nobita-editor/element` | `@nobita-editor/element` | Editor, web component, clipboard helpers, icons |
+| `@nobita-editor/element` | `@nobita-editor/element/lite` | Imperative editor with on-demand table and database views |
+| `@nobita-editor/element` | `@nobita-editor/element/table-of-contents` | Optional table of contents |
+| `@nobita-editor/element` | `@nobita-editor/element/styles` | Named `styles` CSS string for host integrations |
+| `@nobita-editor/element` | `@nobita-editor/element/locales/ja` | Named `ja` export with Japanese UI messages |
+| `@nobita-editor/react` | `@nobita-editor/react` | React wrapper around `<nobita-editor>` |
+| `@nobita-editor/react` | `@nobita-editor/react/lite` | React wrapper around `<nobita-editor-lite>` with on-demand table and database views |
+| `@nobita-editor/storage` | `@nobita-editor/storage` | Optional persistence adapters |
+| `@nobita-editor/storage` | `@nobita-editor/storage/sql` | SQL document store, schema and driver types |
+| `@nobita-editor/core` | `@nobita-editor/core/collab-runtime` | Shared adapter implementation and backend/presence contracts |
+| `@nobita-editor/collab-yjs` | `@nobita-editor/collab-yjs` | Yjs adapter and awareness binding |
+| `@nobita-editor/collab-automerge` | `@nobita-editor/collab-automerge` | Automerge adapter |
 
 ## Lightweight editor
 
 Use this entry with a plain container such as `<div id="reply"></div>`. A host that loads the editor on the first reply can await the module directly.
 
 ```ts
-import type { MentionProvider } from '@nobita/element/lite';
+import type { MentionProvider } from '@nobita-editor/element/lite';
 
 export async function startReply(people: MentionProvider) {
-  const { createEditor } = await import('@nobita/element/lite');
+  const { createEditor } = await import('@nobita-editor/element/lite');
   const editor = createEditor(document.querySelector<HTMLElement>('#reply')!, {
     mentionProvider: people,
     autofocus: true,
@@ -45,7 +45,7 @@ Rendering the first table or database requests its view and feature CSS in the s
 
 Printing a document with unloaded, loading or failed table and database views uses a synchronous, read-only table of text values. It respects the saved database view's filters and visible columns. Images are represented by labels. Printing alone does not request the interactive views. After printing, the editor restores the viewport and any pending load or retry controls.
 
-## `@nobita/element`
+## `@nobita-editor/element`
 
 Stable exports:
 
@@ -65,7 +65,7 @@ The following are internal and are not exported from the package entry:
 `Menu`, `Toolbar`, `PopoverList`, `BlockView`, the internal `DatabaseView` UI
 class, floating and selection helpers, and menu item builders. Do not import
 these files directly. The core `DatabaseView` type is exported from
-`@nobita/core`; the UI class is not.
+`@nobita-editor/core`; the UI class is not.
 
 ### `NobitaOptions`
 
@@ -100,8 +100,8 @@ Use the original English message as the key. For example, `{ dictionary: { 'New 
 The optional Japanese module can be imported on its own or spread into a host dictionary.
 
 ```ts
-import { createEditor, type NobitaDictionary } from '@nobita/element';
-import { ja } from '@nobita/element/locales/ja';
+import { createEditor, type NobitaDictionary } from '@nobita-editor/element';
+import { ja } from '@nobita-editor/element/locales/ja';
 
 const dictionary = { ...ja, 'New Record': '案件を追加' } satisfies NobitaDictionary;
 createEditor(container, { dictionary });
@@ -208,8 +208,8 @@ Events:
 Use a stable `custom:`-prefixed type for each host-defined block. Store its payload as JSON in `props.data`. Standard inline `text` can provide a portable description for text or Markdown export. The editor treats the block body as one non-editable unit and renders its children normally.
 
 ```ts
-import { createBlock, createDoc } from '@nobita/core';
-import { createEditor } from '@nobita/element';
+import { createBlock, createDoc } from '@nobita-editor/core';
+import { createEditor } from '@nobita-editor/element';
 
 const editor = createEditor(document.querySelector<HTMLElement>('#notes')!, {
   doc: createDoc({ blocks: [createBlock('paragraph')] }),
@@ -247,7 +247,7 @@ The runnable example renders an editable form. Submitting the ticket number and 
 
 If a renderer is absent or throws while displaying an unfamiliar payload, the editor displays the type name. Editing other blocks and saving as Nobita JSON preserves the custom type, JSON payload, inline text and children. This requires a client with custom-block support. Earlier versions normalize unknown block types to paragraphs. Markdown and HTML are presentation formats; use Nobita JSON to retain the opaque payload.
 
-## `@nobita/core`
+## `@nobita-editor/core`
 
 Stable exports include:
 
@@ -286,18 +286,18 @@ document migrations must keep that boundary explicit.
 
 ## Collaboration adapters
 
-`@nobita/core` exports the `CollaborationAdapter` contract, `DocPatch`, `RemoteDocUpdate`, `PeerPresence`, `CompositionTarget` and `diffDocs`. Adapter authors can import `SharedAdapter`, `Backend` and `PresenceChannel` from `@nobita/core/collab-runtime`.
+`@nobita-editor/core` exports the `CollaborationAdapter` contract, `DocPatch`, `RemoteDocUpdate`, `PeerPresence`, `CompositionTarget` and `diffDocs`. Adapter authors can import `SharedAdapter`, `Backend` and `PresenceChannel` from `@nobita-editor/core/collab-runtime`.
 
 | Package | Initialize and synchronize |
 | --- | --- |
-| `@nobita/collab-yjs` | Construct `YjsCollaborationAdapter(yDoc, seed?, presence?)` with a Y.Doc. Seed once and synchronize Yjs updates through the host’s provider. `awarenessPresence(awareness, user?)` binds remote selections. |
-| `@nobita/collab-automerge` | Construct `AutomergeCollaborationAdapter(initial, presence?)` with a Nobita doc or saved bytes. Initialize peers from the same history using `save()` and deliver later snapshots to `receive(bytes)`. |
+| `@nobita-editor/collab-yjs` | Construct `YjsCollaborationAdapter(yDoc, seed?, presence?)` with a Y.Doc. Seed once and synchronize Yjs updates through the host’s provider. `awarenessPresence(awareness, user?)` binds remote selections. |
+| `@nobita-editor/collab-automerge` | Construct `AutomergeCollaborationAdapter(initial, presence?)` with a Nobita doc or saved bytes. Initialize peers from the same history using `save()` and deliver later snapshots to `receive(bytes)`. |
 
 Await `editor.setCollaboration(adapter)` to attach and `editor.setCollaboration(null)` to disconnect. When using an option or element property, await `editor.collaborationReady` before issuing edits. Each attachment or detachment starts a fresh undo history. To open another document ID, disconnect first. The host owns the adapter and its transport. For standalone editor builds, serve the on-demand `nobita.collaboration.js` file alongside the main bundle. [Integration example](../README.md#collaborative-editing)
 
-## `@nobita/react`
+## `@nobita-editor/react`
 
-Choose `@nobita/react` for synchronous views or `@nobita/react/lite` for deferred table and database views. The lite entry registers `<nobita-editor-lite>` and needs ESM splitting with all emitted chunks served. Import the component and handle type from the same entry. Both entries export the following names.
+Choose `@nobita-editor/react` for synchronous views or `@nobita-editor/react/lite` for deferred table and database views. The lite entry registers `<nobita-editor-lite>` and needs ESM splitting with all emitted chunks served. Import the component and handle type from the same entry. Both entries export the following names.
 
 - `NobitaEditor` component
 - `NobitaEditorProps`
@@ -310,7 +310,7 @@ Return the same `Doc` from `onChange` to avoid serialization. If a parent uses s
 
 The wrapper sets the media policy before the controlled document. Pass `sanitizeMediaUrl` and `onBlockedMediaUrl` as props. React 19 can also supply the initial `dictionary` and `virtualize` properties. Remount the wrapper to change those settings. The wrapper accepts `collaboration`, `databaseProvider`, `resolveDatabase` and `onRelationSync`. Changing `resolveDatabase` refreshes database views. Changing only the target picker or relation callback does not. Call `ref.current?.refreshDatabases()` when an external snapshot changes behind a stable resolver. With a custom element, use `element.editor?.refreshDatabases()`.
 
-## `@nobita/storage`
+## `@nobita-editor/storage`
 
 Optional adapters: `MemoryDocumentStore`, `LocalStorageDocumentStore`,
 `HttpDocumentStore`, `SqlDocumentStore`. The editor itself has no storage
@@ -321,7 +321,7 @@ dependency.
 - Removing or renaming a public export is a breaking change.
 - Adding an optional option, event, method or helper is non-breaking.
 - `parseDoc` and `setDoc` reject document versions above 1. Keep the original bytes for a compatible reader. Documents without a version still load.
-- `Doc` JSON changes require a versioned migration in `@nobita/core`.
+- `Doc` JSON changes require a versioned migration in `@nobita-editor/core`.
 - Internal modules may change at any time.
 - `icon` is a convenience utility; icon markup may change without a major
   version.
@@ -343,8 +343,8 @@ Browser integration tests exercise the same public entry points through
 The workspace demo registers this optional block in each editor. To enable it in an embedded editor:
 
 ```ts
-import { createEditor } from '@nobita/element';
-import { registerTableOfContents } from '@nobita/element/table-of-contents';
+import { createEditor } from '@nobita-editor/element';
+import { registerTableOfContents } from '@nobita-editor/element/table-of-contents';
 
 const editor = createEditor(host, { doc });
 const unregister = registerTableOfContents(editor);

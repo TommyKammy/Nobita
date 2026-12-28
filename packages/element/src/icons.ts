@@ -1,4 +1,4 @@
-import type { BlockType, HeadingLevel } from '@nobita/core';
+import type { BlockType, HeadingLevel } from '@nobita-editor/core';
 import { el } from './dom.js';
 
 /* Built-in shapes supply both the public SVG strings and the editor DOM. */

@@ -2,7 +2,7 @@ import { EditorHost } from './element-host.js';
 import {
   type Block, DatabaseEvalContext, databaseCellDisplay, databaseView, databaseVisibleColumns,
   groupedDatabaseRows, tableCellText, tableSpanAt,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type { BlockHost } from './bridge.js';
 import type { DeferredRenderers } from './block-view.js';
 import { styleInstaller } from './install-styles.js';

@@ -2,7 +2,7 @@ import type { Translate } from './dictionary.js';
 import {
   databaseCellText,
   safeImageSrc,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   DatabaseCell,
   DatabaseColumn,
@@ -15,7 +15,7 @@ import type {
   DatabasePerson,
   DatabaseRow,
   DatabaseView as DatabaseViewConfig,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { el, selectionRange } from './dom.js';
 import type { IconName } from './icons.js';
 import { domPointToRunsOffset } from './inline-dom.js';

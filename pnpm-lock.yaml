@@ -32,10 +32,10 @@ importers:
 
   apps/demo:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@nobita/element':
+      '@nobita-editor/element':
         specifier: workspace:*
         version: link:../../packages/element
     devDependencies:
@@ -51,10 +51,10 @@ importers:
 
   examples/cloudflare-d1:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@nobita/storage':
+      '@nobita-editor/storage':
         specifier: workspace:*
         version: link:../../packages/storage
     devDependencies:
@@ -64,7 +64,7 @@ importers:
 
   packages/collab-automerge:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../core
       fast-diff:
@@ -77,7 +77,7 @@ importers:
 
   packages/collab-yjs:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../core
       fast-diff:
@@ -96,7 +96,7 @@ importers:
 
   packages/element:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
@@ -109,10 +109,10 @@ importers:
 
   packages/react:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../core
-      '@nobita/element':
+      '@nobita-editor/element':
         specifier: workspace:*
         version: link:../element
     devDependencies:
@@ -128,7 +128,7 @@ importers:
 
   packages/storage:
     dependencies:
-      '@nobita/core':
+      '@nobita-editor/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:

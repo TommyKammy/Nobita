@@ -25,8 +25,8 @@ import {
   setTableColumnWidth,
   setTableRowColor,
   tableCellText,
-} from '@nobita/core';
-import type { PageInfo, TableCell, TableData, TableRect } from '@nobita/core';
+} from '@nobita-editor/core';
+import type { PageInfo, TableCell, TableData, TableRect } from '@nobita-editor/core';
 import {
   btn,
   cellKey,

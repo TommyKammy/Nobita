@@ -1,4 +1,4 @@
-import { createEditor, icon } from '@nobita/element';
+import { createEditor, icon } from '@nobita-editor/element';
 
 const container = document.querySelector<HTMLElement>('#editor')!;
 const violations: string[] = [];

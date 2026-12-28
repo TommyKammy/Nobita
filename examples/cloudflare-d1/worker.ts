@@ -1,11 +1,11 @@
-import { parseDoc } from '@nobita/core';
-import { DocumentConflictError } from '@nobita/storage';
+import { parseDoc } from '@nobita-editor/core';
+import { DocumentConflictError } from '@nobita-editor/storage';
 import {
   SqlDocumentStore,
   ensureSqlSchema,
   type SqlDriver,
   type SqlValue,
-} from '@nobita/storage/sql';
+} from '@nobita-editor/storage/sql';
 
 /**
  * Minimal D1 types so this example typechecks without @cloudflare/workers-types.

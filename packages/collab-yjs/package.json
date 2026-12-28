@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/collab-yjs",
+  "name": "@nobita-editor/collab-yjs",
   "version": "0.1.1",
   "type": "module",
   "description": "Yjs collaboration adapter for the Nobita editor.",
@@ -23,7 +23,7 @@
     "src"
   ],
   "dependencies": {
-    "@nobita/core": "workspace:*",
+    "@nobita-editor/core": "workspace:*",
     "fast-diff": "^1.3.0"
   },
   "peerDependencies": {

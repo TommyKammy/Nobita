@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/react",
+  "name": "@nobita-editor/react",
   "version": "0.1.1",
   "description": "React wrapper for the Nobita editor web component.",
   "type": "module",
@@ -27,8 +27,8 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@nobita/core": "workspace:*",
-    "@nobita/element": "workspace:*"
+    "@nobita-editor/core": "workspace:*",
+    "@nobita-editor/element": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=18"

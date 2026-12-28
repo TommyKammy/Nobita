@@ -11,7 +11,7 @@ git archive "$base" | tar -x -C "$dir"
   cd "$dir"
   pnpm install --prefer-offline --frozen-lockfile
   pnpm exec tsc -b packages/element
-  pnpm --filter @nobita/element run bundle
+  pnpm --filter @nobita-editor/element run bundle
 )
 
 NOBITA_TEST_BUNDLE=1 BENCH_BASE_BUNDLE="$dir/packages/element/dist/nobita.js" pnpm bench --strict

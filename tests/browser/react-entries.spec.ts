@@ -13,7 +13,7 @@ async function openReact(page: Page, lite: boolean) {
       contents: `
         import { createElement, createRef, useState } from 'react';
         import { createRoot } from 'react-dom/client';
-        import { NobitaEditor } from '@nobita/react${lite ? '/lite' : ''}';
+        import { NobitaEditor } from '@nobita-editor/react${lite ? '/lite' : ''}';
         const ref = createRef();
         const log = window.events = [];
         const root = createRoot(document.querySelector('main'));

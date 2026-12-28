@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openFixture } from './helpers.js';
-import type { DatabaseData } from '@nobita/core';
-import type { NobitaEditorElement } from '@nobita/element';
+import type { DatabaseData } from '@nobita-editor/core';
+import type { NobitaEditorElement } from '@nobita-editor/element';
 
 const tasks: DatabaseData = {
   title: 'Tasks',

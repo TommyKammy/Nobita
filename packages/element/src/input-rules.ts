@@ -1,7 +1,7 @@
 import {
   atomicRangeAt, createBlock, insertBlockRelative, insertTextAt, matchBlockMarkdown,
   matchInlineMarkdown, plainText, runsLength, setBlockType, sliceRuns, type Block, type Doc,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { replaceBlockText } from './selection.js';
 
 export function isSlashPosition(before: string, offset: number): boolean {

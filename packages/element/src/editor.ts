@@ -3,7 +3,7 @@ import { startBlockDrag } from './block-drag.js';
 import { deletionRange, isSlashPosition, markdownShortcut } from './input-rules.js';
 import { writeBlocksToClipboard, writeClipboardData, writePlainTextToClipboard } from './clipboard-write.js';
 import { createTranslator, type NobitaDictionary, type Translate } from './dictionary.js';
-import type { CollaborationAdapter } from '@nobita/core';
+import type { CollaborationAdapter } from '@nobita-editor/core';
 import { mediaUrl, sanitizeBlocksMedia, sanitizeDatabaseMedia, type MediaUrlBlockedHandler, type MediaUrlKind, type MediaUrlSanitizer } from './media-policy.js';
 import {
   EditorStore,
@@ -76,7 +76,7 @@ import {
   type Point,
   type TextAlign,
   type TextColor,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { BlockList, type BlockView, type BlockDisplayState, type CustomBlockRenderer } from './block-view.js';
 import type { BlockHost } from './bridge.js';
 import {

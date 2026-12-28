@@ -5,15 +5,15 @@ This document explains how the editor works, why it is split into packages, and 
 ## Layers
 
 ```
-@nobita/core      pure TypeScript: document model, rich-text operations, commands,
+@nobita-editor/core      pure TypeScript: document model, rich-text operations, commands,
                   markdown, JSON validation, history, storage port types, no DOM
-@nobita/element   DOM engine: block views, selection, input, clipboard, menus,
+@nobita-editor/element   DOM engine: block views, selection, input, clipboard, menus,
                   toolbar, drag & drop, <nobita-editor> web component
-@nobita/storage   optional persistence adapters: memory, Web Storage, HTTP,
+@nobita-editor/storage   optional persistence adapters: memory, Web Storage, HTTP,
                   portable SQL (local SQLite / Cloudflare D1)
-@nobita/react     React host wrapper
-@nobita/collab-yjs        optional Yjs adapter and awareness integration
-@nobita/collab-automerge  optional Automerge adapter
+@nobita-editor/react     React host wrapper
+@nobita-editor/collab-yjs        optional Yjs adapter and awareness integration
+@nobita-editor/collab-automerge  optional Automerge adapter
 apps/demo         Notion-like shell: pages, search, favorites, export, embed dialog
 examples/         optional integrations, including the Cloudflare D1 Worker
 ```
@@ -98,8 +98,8 @@ Persistence is deliberately outside the editor. `Doc` is plain JSON and the
 only boundary is `getDoc()` / `setDoc()` / `onChange`; the editor bundle does
 not import a storage client or a database driver.
 
-`@nobita/core` exports type-only `DocumentStore`, `StoredDoc`, `DocSummary` and
-`SaveDocumentOptions` ports. `@nobita/storage` is an optional package with
+`@nobita-editor/core` exports type-only `DocumentStore`, `StoredDoc`, `DocSummary` and
+`SaveDocumentOptions` ports. `@nobita-editor/storage` is an optional package with
 implementations:
 
 - `MemoryDocumentStore` for tests and ephemeral sessions.
@@ -435,7 +435,7 @@ Insertion clears the query, inserts the card immediately before the original par
 
 ### UI dictionaries
 
-At construction the editor copies the host’s message overrides. Menus, formatting toolbars and database views use that instance’s translator for visible text and accessible names. A missing key resolves to its English message. User content and saved property names stay in the document model. The Japanese messages ship in a separate module, `@nobita/element/locales/ja`. [Dictionary API](public-api.md#ui-dictionaries)
+At construction the editor copies the host’s message overrides. Menus, formatting toolbars and database views use that instance’s translator for visible text and accessible names. A missing key resolves to its English message. User content and saved property names stay in the document model. The Japanese messages ship in a separate module, `@nobita-editor/element/locales/ja`. [Dictionary API](public-api.md#ui-dictionaries)
 
 For built-in commands, the slash menu matches both translated and original English labels. During IME composition the editor leaves candidate navigation and confirmation to the input method and refreshes the slash query when composition ends. [Menu implementation](../packages/element/src/menu.ts)
 

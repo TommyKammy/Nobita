@@ -1,10 +1,10 @@
-import { registerTableOfContents } from '@nobita/element/table-of-contents';
+import { registerTableOfContents } from '@nobita-editor/element/table-of-contents';
 import {
   NobitaEditor,
   createEditor,
   icon,
   type PageProvider,
-} from '@nobita/element';
+} from '@nobita-editor/element';
 import { demoIcon } from './icons';
 import {
   blocksToMarkdown,
@@ -29,7 +29,7 @@ import {
   type PageSearchHit,
   type PageTreeInput,
   type PageTreeNode,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import {
   type DemoState,
   duplicatePageRecord,
@@ -1483,8 +1483,8 @@ function openSearch(): void {
 
 const EMBED_SNIPPET = [
   '<script type="module">',
-  "  import '@nobita/element';",
-  "  import { registerTableOfContents } from '@nobita/element/table-of-contents';",
+  "  import '@nobita-editor/element';",
+  "  import { registerTableOfContents } from '@nobita-editor/element/table-of-contents';",
   '',
   "  const editor = document.querySelector('nobita-editor');",
   "  registerTableOfContents(editor.editor);",

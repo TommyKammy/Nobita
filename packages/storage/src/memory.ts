@@ -4,7 +4,7 @@ import type {
   DocumentStore,
   SaveDocumentOptions,
   StoredDoc,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import {
   docSummary,
   prepareEntry,

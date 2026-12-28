@@ -1,6 +1,6 @@
 /** Spreadsheet-friendly TSV helpers shared by the table and database views. */
 
-export { tsvCell } from '@nobita/core';
+export { tsvCell } from '@nobita-editor/core';
 
 /** Parse TSV, including quoted tabs, newlines and escaped quotes. */
 export function parseTsv(source: string): string[][] {

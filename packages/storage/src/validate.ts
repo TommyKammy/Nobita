@@ -1,4 +1,4 @@
-import type { Doc } from '@nobita/core';
+import type { Doc } from '@nobita-editor/core';
 import { DocumentStoreError } from './errors.js';
 
 /** Deep copy for adapters that keep documents in memory. */

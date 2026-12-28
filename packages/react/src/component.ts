@@ -15,8 +15,8 @@ import type {
   NobitaOptions,
   NobitaTheme,
   PageProvider,
-} from '@nobita/element';
-import type { Doc, EditorSelection, PageInfo } from '@nobita/core';
+} from '@nobita-editor/element';
+import type { Doc, EditorSelection, PageInfo } from '@nobita-editor/core';
 
 export interface NobitaReactHandle<Host extends NobitaEditorElement = NobitaEditorElement> {
   readonly element: Host | null;

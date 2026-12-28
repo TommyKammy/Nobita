@@ -14,9 +14,9 @@ const doc = editor.getDoc();          // Doc
 editor.setDoc(doc);                   // replace
 ```
 
-No storage library is imported by `@nobita/element`. Hosts can persist the same JSON to localStorage, IndexedDB, a file, an API, SQLite or Cloudflare D1.
+No storage library is imported by `@nobita-editor/element`. Hosts can persist the same JSON to localStorage, IndexedDB, a file, an API, SQLite or Cloudflare D1.
 
-`@nobita/storage` is an **optional** package for hosts that want a ready-made persistence port and adapters.
+`@nobita-editor/storage` is an **optional** package for hosts that want a ready-made persistence port and adapters.
 
 ## The port
 
@@ -60,7 +60,7 @@ IndexedDB and file adapters are intentionally not bundled. Both are small `Docum
 ### localStorage
 
 ```ts
-import { LocalStorageDocumentStore } from '@nobita/storage';
+import { LocalStorageDocumentStore } from '@nobita-editor/storage';
 
 const store = new LocalStorageDocumentStore();
 const stored = await store.load(initialDoc.id);
@@ -111,8 +111,8 @@ A Node SQLite driver with the built-in `node:sqlite` module (Node 22.13+):
 
 ```ts
 import { DatabaseSync } from 'node:sqlite';
-import { SqlDocumentStore, ensureSqlSchema } from '@nobita/storage/sql';
-import type { SqlDriver } from '@nobita/storage/sql';
+import { SqlDocumentStore, ensureSqlSchema } from '@nobita-editor/storage/sql';
+import type { SqlDriver } from '@nobita-editor/storage/sql';
 
 const db = new DatabaseSync('nobita.db');
 const driver: SqlDriver = {
@@ -210,7 +210,7 @@ Practical rules:
 
 ## Standard usage stays standard
 
-The demo stores its workspace state under `nobita.demo.v2` in localStorage. The editor still accepts and returns `Doc` objects. `@nobita/storage` is only imported by hosts that choose it, so the default path remains:
+The demo stores its workspace state under `nobita.demo.v2` in localStorage. The editor still accepts and returns `Doc` objects. `@nobita-editor/storage` is only imported by hosts that choose it, so the default path remains:
 
 > Plain JSON documents — persist to localStorage, IndexedDB, your API, or a file.
 
@@ -219,7 +219,7 @@ A `StoredDoc` contains a plain JSON snapshot. To resume a collaborative session 
 ## Tests
 
 ```bash
-pnpm --filter @nobita/storage test
+pnpm --filter @nobita-editor/storage test
 ```
 
 The SQL suite runs against real SQLite through `node:sqlite` (Node 22.13+); the HTTP suite uses a fake `fetch`; the localStorage suite uses an in-memory `Storage` implementation.

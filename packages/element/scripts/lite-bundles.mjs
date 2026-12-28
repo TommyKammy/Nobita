@@ -10,10 +10,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 // Resolve through the package exports, like an ESM consumer of the compiled package.
 export async function buildExample(lite, { source = false, mixed = false, react = false } = {}) {
   const example = await readFile(resolve(root, 'examples/lite.js'), 'utf8');
-  let contents = lite ? example : example.replace('@nobita/element/lite', '@nobita/element');
+  let contents = lite ? example : example.replace('@nobita-editor/element/lite', '@nobita-editor/element');
   // Resolve the React package's own export, leaving the host's peer external.
-  if (react) contents = "export { NobitaEditor } from '@nobita/react" + (lite ? '/lite' : '') + "';";
-  if (mixed) contents += "\nexport const loadFull = () => import('@nobita/element');";
+  if (react) contents = "export { NobitaEditor } from '@nobita-editor/react" + (lite ? '/lite' : '') + "';";
+  if (mixed) contents += "\nexport const loadFull = () => import('@nobita-editor/element');";
   const result = await build({
     absWorkingDir: root,
     stdin: { contents, resolveDir: react ? resolve(root, '../react') : root },

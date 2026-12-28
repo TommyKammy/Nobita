@@ -1,4 +1,4 @@
-import type { DatabaseData } from '@nobita/core';
+import type { DatabaseData } from '@nobita-editor/core';
 import { expect, test, type Page } from '@playwright/test';
 import { getDoc, openDatabaseViewSetting, openFixture } from './helpers';
 

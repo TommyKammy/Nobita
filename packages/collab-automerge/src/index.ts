@@ -1,13 +1,13 @@
 import diffText from 'fast-diff';
 import * as A from '@automerge/automerge';
-import { normalizeRuns, type Doc, type InlineRun } from '@nobita/core';
+import { normalizeRuns, type Doc, type InlineRun } from '@nobita-editor/core';
 import {
   SharedAdapter,
   type Backend,
   type HistorySelection,
   type OffsetMap,
   type PresenceChannel,
-} from '@nobita/core/collab-runtime';
+} from '@nobita-editor/core/collab-runtime';
 
 type State = {
   fields: Record<string, string>;

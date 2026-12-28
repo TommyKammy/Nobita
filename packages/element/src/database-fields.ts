@@ -1,4 +1,4 @@
-import { databaseCellDisplay, runsLength, type DatabaseCell, type DatabaseColumn, type DatabaseRow, type PageInfo } from '@nobita/core';
+import { databaseCellDisplay, runsLength, type DatabaseCell, type DatabaseColumn, type DatabaseRow, type PageInfo } from '@nobita-editor/core';
 import { renderInlineRuns } from './inline-dom.js';
 import { selectionOffsets, setSelectionOffsets } from './dom.js';
 import {

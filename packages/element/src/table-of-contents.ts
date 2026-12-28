@@ -1,4 +1,4 @@
-import { createBlock, plainText, walkBlocks, type Block } from '@nobita/core';
+import { createBlock, plainText, walkBlocks, type Block } from '@nobita-editor/core';
 import type { NobitaExtensionHost } from './editor.js';
 
 const type = 'custom:table-of-contents';

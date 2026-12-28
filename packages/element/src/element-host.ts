@@ -7,7 +7,7 @@ import {
   type NobitaTheme,
   type PageProvider,
 } from './editor.js';
-import { blocksToMarkdown, docToJSON, parseDoc, type Doc, type EditorSelection, type PageInfo } from '@nobita/core';
+import { blocksToMarkdown, docToJSON, parseDoc, type Doc, type EditorSelection, type PageInfo } from '@nobita-editor/core';
 
 const Base = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as typeof HTMLElement;
 

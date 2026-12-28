@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/example-cloudflare-d1",
+  "name": "@nobita-editor/example-cloudflare-d1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,8 +10,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@nobita/core": "workspace:*",
-    "@nobita/storage": "workspace:*"
+    "@nobita-editor/core": "workspace:*",
+    "@nobita-editor/storage": "workspace:*"
   },
   "devDependencies": {
     "typescript": "7.0.2"

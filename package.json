@@ -12,11 +12,11 @@
     ]
   },
   "scripts": {
-    "dev": "pnpm --filter @nobita/demo dev",
-    "build": "tsc -b tsconfig.json && pnpm --filter @nobita/element run bundle && pnpm --filter @nobita/demo build",
-    "typecheck": "tsc -b tsconfig.json && pnpm typecheck:public-api && pnpm --filter @nobita/demo exec tsc -p tsconfig.json && pnpm --filter @nobita/example-cloudflare-d1 typecheck",
-    "test": "pnpm --filter @nobita/core --filter @nobita/storage test && vitest run tests/collaboration examples/cloudflare-d1/worker.test.ts",
-    "preview": "pnpm --filter @nobita/demo preview",
+    "dev": "pnpm --filter @nobita-editor/demo dev",
+    "build": "tsc -b tsconfig.json && pnpm --filter @nobita-editor/element run bundle && pnpm --filter @nobita-editor/demo build",
+    "typecheck": "tsc -b tsconfig.json && pnpm typecheck:public-api && pnpm --filter @nobita-editor/demo exec tsc -p tsconfig.json && pnpm --filter @nobita-editor/example-cloudflare-d1 typecheck",
+    "test": "pnpm --filter @nobita-editor/core --filter @nobita-editor/storage test && vitest run tests/collaboration examples/cloudflare-d1/worker.test.ts",
+    "preview": "pnpm --filter @nobita-editor/demo preview",
     "typecheck:public-api": "tsc -b packages/react && tsc -p tsconfig.public-api.json",
     "test:browser": "playwright test",
     "release:check": "node scripts/check-release.mjs",

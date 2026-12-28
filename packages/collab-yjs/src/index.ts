@@ -1,13 +1,13 @@
 import diffText from 'fast-diff';
 import * as Y from 'yjs';
-import type { Doc, InlineRun, PeerPresence } from '@nobita/core';
+import type { Doc, InlineRun, PeerPresence } from '@nobita-editor/core';
 import {
   SharedAdapter,
   type Backend,
   type HistorySelection,
   type OffsetMap,
   type PresenceChannel,
-} from '@nobita/core/collab-runtime';
+} from '@nobita-editor/core/collab-runtime';
 
 const selectionKey = Symbol();
 class YBackend implements Backend {

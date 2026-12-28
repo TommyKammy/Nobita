@@ -1,7 +1,7 @@
 import { ViewList, type Viewport } from './virtualizer.js';
 import { btn } from './button.js';
-import type { Block, CustomBlockType } from '@nobita/core';
-import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita/core';
+import type { Block, CustomBlockType } from '@nobita-editor/core';
+import { createDatabaseData, createTableData, isCustomBlockType } from '@nobita-editor/core';
 import type { BlockHost } from './bridge.js';
 import type { DatabaseView, DatabaseHost } from './database-view.js';
 import type { SimpleTableView } from './table-view.js';

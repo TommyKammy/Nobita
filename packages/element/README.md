@@ -1,14 +1,14 @@
-# @nobita/element
+# @nobita-editor/element
 
-Nobita’s browser editor renders and edits a document inside a shadow root. Its only runtime dependency is the workspace package `@nobita/core`. Storage, UI frameworks and collaboration adapters are optional host choices.
+Nobita’s browser editor renders and edits a document inside a shadow root. Its only runtime dependency is the workspace package `@nobita-editor/core`. Storage, UI frameworks and collaboration adapters are optional host choices.
 
 ## Mount an editor
 
 Place `<div id="notes"></div>` in the page, then run this code after the container exists.
 
 ```ts
-import { createDoc } from '@nobita/core';
-import { createEditor } from '@nobita/element';
+import { createDoc } from '@nobita-editor/core';
+import { createEditor } from '@nobita-editor/element';
 
 const editor = createEditor(document.querySelector<HTMLElement>('#notes')!, {
   doc: createDoc({ title: 'Notes' }),
@@ -20,13 +20,13 @@ const editor = createEditor(document.querySelector<HTMLElement>('#notes')!, {
 editor.focus();
 ```
 
-Use `getDoc()` to read the current document, `setDoc(doc)` to replace it and `destroy()` when disposing of the host. For declarative markup, importing `@nobita/element` in a browser registers `<nobita-editor>`. Its `doc` property accepts a document or JSON string and its `nobita-change` event carries `detail.doc`. The `@nobita/element/styles` entry exports the editor CSS as the string `styles`.
+Use `getDoc()` to read the current document, `setDoc(doc)` to replace it and `destroy()` when disposing of the host. For declarative markup, importing `@nobita-editor/element` in a browser registers `<nobita-editor>`. Its `doc` property accepts a document or JSON string and its `nobita-change` event carries `detail.doc`. The `@nobita-editor/element/styles` entry exports the editor CSS as the string `styles`.
 
 See the [public API](https://github.com/TommyKammy/Nobita/blob/main/docs/public-api.md) for editor options, events and methods.
 
 ## Load tables and databases on demand
 
-For comment fields, change the editor import to `import { createEditor } from '@nobita/element/lite'`. Use an ESM build with code splitting enabled and deploy the generated chunks alongside the entry. Normal text and mentions use the initial editor bundle. A table or database loads its view when rendered, including after a paste. If the request fails, the block retains its data and offers **Retry**.
+For comment fields, change the editor import to `import { createEditor } from '@nobita-editor/element/lite'`. Use an ESM build with code splitting enabled and deploy the generated chunks alongside the entry. Normal text and mentions use the initial editor bundle. A table or database loads its view when rendered, including after a paste. If the request fails, the block retains its data and offers **Retry**.
 
 This entry skips custom element registration. Use the main entry for declarative markup. Importing the main entry eagerly in the same application also brings in both views.
 
@@ -35,7 +35,7 @@ This entry skips custom element registration. Use the main entry for declarative
 On the editor mounted above, register a renderer for the saved block type and a slash command for inserting it. The command’s synchronous `create` function runs when the user selects the item and returns a fresh block each time.
 
 ```ts
-import { createBlock } from '@nobita/core';
+import { createBlock } from '@nobita-editor/core';
 
 editor.registerCustomBlock('custom:ticket', block =>
   block.text.map(run => run.text).join('')
@@ -62,8 +62,8 @@ Pass a partial English-keyed dictionary to `createEditor`. Missing entries keep
 the built-in English wording. Import Japanese explicitly when your host needs it.
 
 ```ts
-import { createEditor } from '@nobita/element';
-import { ja } from '@nobita/element/locales/ja';
+import { createEditor } from '@nobita-editor/element';
+import { ja } from '@nobita-editor/element/locales/ja';
 
 createEditor(container, { dictionary: { ...ja, 'New Record': '案件を追加' } });
 ```

@@ -6,8 +6,8 @@ import {
   runsLength,
   sliceRuns,
   updateBlock,
-} from '@nobita/core';
-import type { Block, Doc, EditorSelection, Point } from '@nobita/core';
+} from '@nobita-editor/core';
+import type { Block, Doc, EditorSelection, Point } from '@nobita-editor/core';
 
 export interface BlockRange {
   flat: Block[];

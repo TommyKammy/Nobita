@@ -11,7 +11,7 @@ import {
   type DatabaseRow,
   type DatabaseView as DatabaseViewConfig,
   type DatabaseViewColumn,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type { Translate } from './dictionary.js';
 
 type View = DatabaseViewConfig & { id: string; name: string };

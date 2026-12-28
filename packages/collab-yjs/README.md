@@ -1,12 +1,12 @@
-# @nobita/collab-yjs
+# @nobita-editor/collab-yjs
 
-Connects a Nobita document to a Yjs shared document for concurrent edits, local undo/redo and optional remote selections. The adapter depends on `@nobita/core` and `fast-diff`. Its peer dependency is `yjs@^13.6.33`. The host provides synchronization and persistence.
+Connects a Nobita document to a Yjs shared document for concurrent edits, local undo/redo and optional remote selections. The adapter depends on `@nobita-editor/core` and `fast-diff`. Its peer dependency is `yjs@^13.6.33`. The host provides synchronization and persistence.
 
 ## Initialize once and join from another replica
 
 ```ts
-import { createDoc } from '@nobita/core';
-import { YjsCollaborationAdapter } from '@nobita/collab-yjs';
+import { createDoc } from '@nobita-editor/core';
+import { YjsCollaborationAdapter } from '@nobita-editor/collab-yjs';
 import * as Y from 'yjs';
 
 const shared = new Y.Doc();

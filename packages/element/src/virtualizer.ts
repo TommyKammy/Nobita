@@ -1,5 +1,5 @@
 import type { NobitaOptions } from './editor.js';
-import type { Block, DatabaseRow } from '@nobita/core';
+import type { Block, DatabaseRow } from '@nobita-editor/core';
 
 /** Negative entries represent omitted height, positive/zero entries are document indices. */
 export function windowLayout(

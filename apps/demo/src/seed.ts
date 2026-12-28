@@ -10,7 +10,7 @@ import {
   type CalloutTone,
   type DatabaseView,
   type HeadingLevel,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 
 import type { DemoState, PageRecord } from './store';
 
@@ -186,10 +186,10 @@ await fetch('/api/docs/' + doc.id, {
     [
       heading(2, 'Install'),
       paragraph('Nobita is a workspace package in this repository. In your app:'),
-      code('pnpm add @nobita/element @nobita/core', 'bash'),
+      code('pnpm add @nobita-editor/element @nobita-editor/core', 'bash'),
       heading(2, 'Use the web component'),
       code(
-        `import '@nobita/element';
+        `import '@nobita-editor/element';
 
 const editor = document.querySelector('nobita-editor');
 editor.doc = await (await fetch('/doc.json')).json();
@@ -201,7 +201,7 @@ editor.addEventListener('nobita-change', event => {
       ),
       heading(2, 'Or create it imperatively'),
       code(
-        `import { createEditor } from '@nobita/element';
+        `import { createEditor } from '@nobita-editor/element';
 
 const editor = createEditor(document.querySelector('#editor'), {
   doc: await fetch('/doc.json').then(r => r.json()),

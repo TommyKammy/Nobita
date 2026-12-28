@@ -1,4 +1,4 @@
-import { createId, duplicateBlockTree, parseDoc, type Doc } from '@nobita/core';
+import { createId, duplicateBlockTree, parseDoc, type Doc } from '@nobita-editor/core';
 
 export interface PageRecord {
   doc: Doc;

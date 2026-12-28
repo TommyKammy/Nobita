@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/collab-automerge",
+  "name": "@nobita-editor/collab-automerge",
   "version": "0.1.1",
   "type": "module",
   "description": "Automerge collaboration adapter for the Nobita editor.",
@@ -23,7 +23,7 @@
     "src"
   ],
   "dependencies": {
-    "@nobita/core": "workspace:*",
+    "@nobita-editor/core": "workspace:*",
     "fast-diff": "^1.3.0"
   },
   "peerDependencies": {

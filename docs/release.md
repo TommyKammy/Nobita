@@ -22,7 +22,7 @@ Set `BENCH_BASE_REF` to a local reference or commit before running the CI comman
 | File | Contents |
 | --- | --- |
 | `nobita-0.1.1-standalone.zip` | Offline HTML example, classic script, ES module, optional collaboration module, Japanese dictionary, source maps, guide, changelog and license |
-| `nobita-*-0.1.1.tgz` | Six separate package archives for core, element, storage, React, Yjs and Automerge |
+| `nobita-editor-*-0.1.1.tgz` | Six separate package archives for core, element, storage, React, Yjs and Automerge |
 | `SHA256SUMS` | SHA-256 digests of the ZIP and all six package archives |
 
 To check the complete download independently, run `shasum -a 256 -c SHA256SUMS` in the directory containing all seven archives, or use `sha256sum -c SHA256SUMS` on Linux. If you downloaded just the ZIP, compare its digest to its line in the manifest.
@@ -33,10 +33,10 @@ In a separate application with a package.json, replace the path with the locatio
 
 ```sh
 D=/path/to/nobita-0.1.1
-npm install "$D/nobita-core-0.1.1.tgz" "$D/nobita-element-0.1.1.tgz"
+npm install "$D/nobita-editor-core-0.1.1.tgz" "$D/nobita-editor-element-0.1.1.tgz"
 ```
 
-Use an ESM bundler with the [editor example](../packages/element/README.md). For Lite, use `@nobita/element/lite`, enable code splitting and deploy all emitted chunks. Test editing, saving version-1 JSON, reloading, undo, keyboard navigation through a database and loading a table offline after the relevant chunks have been cached.
+Use an ESM bundler with the [editor example](../packages/element/README.md). For Lite, use `@nobita-editor/element/lite`, enable code splitting and deploy all emitted chunks. Test editing, saving version-1 JSON, reloading, undo, keyboard navigation through a database and loading a table offline after the relevant chunks have been cached.
 
 The optional React wrapper requires React. The Yjs and Automerge adapters use `fast-diff` and require their matching engines as peers. The host owns synchronization and persistence. Check optional integrations against the exact archives intended for distribution, including type resolution in a project without workspace aliases.
 
@@ -45,4 +45,4 @@ The optional React wrapper requires React. The Yjs and Automerge adapters use `f
 1. Confirm the release commit, version and date in [CHANGELOG.md](../CHANGELOG.md). Build the final archives again after any edits. Verify the checksums and the release checks for that commit.
 2. Record the browser coverage and [known limitations](../README.md#compatibility-and-data-ownership). Back up stored documents before upgrading. If a reader rejects a newer version, preserve the original bytes for a compatible reader. Use the previous build and its matching adapters with a compatible snapshot when rolling back.
 3. For a GitHub release, associate the verified commit with the version tag and attach the checked archives and manifest. The repository source ZIP does not include compiled artifacts.
-4. For an npm release, verify ownership and public access for the `@nobita` scope and check registry availability separately. Publish core first and element before React. Verify the public versions from a new consumer project. Never infer publication from local package versions.
+4. For an npm release, verify ownership and public access for the `@nobita-editor` scope and check registry availability separately. Publish core first and element before React. Verify the public versions from a new consumer project. Never infer publication from local package versions.

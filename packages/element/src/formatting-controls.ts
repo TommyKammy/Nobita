@@ -1,4 +1,4 @@
-import type { BooleanMarkKey } from '@nobita/core';
+import type { BooleanMarkKey } from '@nobita-editor/core';
 import type { IconName } from './icons.js';
 
 export const formattingControls: readonly { key: BooleanMarkKey; tag: string; label: string; icon: IconName; shortcut: string }[] = [

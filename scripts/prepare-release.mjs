@@ -18,14 +18,14 @@ const stage = mkdtempSync(join(output, '.prepare-'));
 function pack(pkg) {
   const cwd = join(root, 'packages', pkg);
   execFileSync('pnpm', ['pack', '--pack-destination', stage], { cwd, stdio: 'pipe' });
-  const file = join(stage, `nobita-${pkg}-${version}.tgz`);
+  const file = join(stage, `nobita-editor-${pkg}-${version}.tgz`);
   const files = new Set(execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).trim().split('\n'));
   assert(!files.has('package/dist/.tsbuildinfo'), pkg + ': unexpected compiler cache');
   const manifest = JSON.parse(execFileSync('tar', ['-xOzf', file, 'package/package.json'], { encoding: 'utf8' }));
-  assert.equal(manifest.name, '@nobita/' + pkg);
+  assert.equal(manifest.name, '@nobita-editor/' + pkg);
   assert.equal(manifest.version, version);
   for (const [dep, range] of Object.entries(manifest.dependencies ?? {})) {
-    if (dep.startsWith('@nobita/')) assert.equal(range, version, `${pkg}: unresolved ${dep}`);
+    if (dep.startsWith('@nobita-editor/')) assert.equal(range, version, `${pkg}: unresolved ${dep}`);
   }
   for (const path of ['LICENSE', 'README.md', ...Object.values(manifest.exports).flatMap(Object.values)]) {
     assert(files.has('package/' + path.replace(/^\.\//, '')), `${pkg}: missing ${path}`);

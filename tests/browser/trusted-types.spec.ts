@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { createEditor, icon } from '@nobita/element';
+import type { createEditor, icon } from '@nobita-editor/element';
 
 declare global {
   interface Window {

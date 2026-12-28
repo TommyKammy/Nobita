@@ -1,5 +1,5 @@
-import { createBlock, createDoc, docToJSON, nextSibling, updateBlock } from '@nobita/core';
-import { createEditor } from '@nobita/element';
+import { createBlock, createDoc, docToJSON, nextSibling, updateBlock } from '@nobita-editor/core';
+import { createEditor } from '@nobita-editor/element';
 
 const type = 'custom:ticket';
 const storageKey = 'nobita.example.ticket-card.v1';

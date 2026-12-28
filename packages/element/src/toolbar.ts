@@ -2,7 +2,7 @@ import type { Translate } from './dictionary.js';
 import { formattingControls } from './formatting-controls.js';
 import { btn } from './button.js';
 import { el, imeKey } from './dom.js';
-import { PALETTE_COLORS, TURN_INTO_TYPES } from '@nobita/core';
+import { PALETTE_COLORS, TURN_INTO_TYPES } from '@nobita-editor/core';
 import type {
   BlockType,
   BooleanMarkKey,
@@ -10,7 +10,7 @@ import type {
   InlineMark,
   PaletteColor,
   TextAlign,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { dismissFloating, placeFloating } from './floating.js';
 import { blockIcon, createIcon, iconSpan, type IconName } from './icons.js';
 import { PopoverList, type PopoverRow } from './popover.js';

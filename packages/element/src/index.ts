@@ -1,7 +1,7 @@
 /**
  * Public API for the embeddable editor.
  *
- * Core document types and commands live in `@nobita/core`. Internal editor
+ * Core document types and commands live in `@nobita-editor/core`. Internal editor
  * modules (menus, toolbar, block views, popovers) are intentionally not
  * re-exported here.
  */

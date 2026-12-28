@@ -43,7 +43,7 @@ Own-words summary; no AFFiNE code is copied into Nobita.
 | Markdown input | `# `, `- `, `1. `, `[] `, `> `, ` ``` `, `---` | same + inline `**bold**`, `*italic*`, `` `code` ``, `~~strike~~` |
 | Drag handle | hover gutter, click menu, drag reorder, drop indicator | same |
 | Toolbar | selection format bar + link editor | same, compact |
-| Persistence | local-first IndexedDB, optional sync | JSON in/out; demo localStorage; optional `@nobita/storage` adapters (localStorage, SQLite/D1, HTTP) |
+| Persistence | local-first IndexedDB, optional sync | JSON in/out; demo localStorage; optional `@nobita-editor/storage` adapters (localStorage, SQLite/D1, HTTP) |
 
 ## Deliberate divergences
 

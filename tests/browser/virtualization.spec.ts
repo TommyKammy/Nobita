@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { NobitaEditorElement } from '@nobita/element';
+import type { NobitaEditorElement } from '@nobita-editor/element';
 import { windowLayout } from '../../packages/element/src/virtualizer';
 import { openFixture } from './helpers';
 
@@ -391,7 +391,7 @@ test('retains logical numbering and supports an explicit full-render option', as
     const container = document.createElement('div');
     document.body.append(container);
     const Editor = host.editor!
-      .constructor as typeof import('@nobita/element').NobitaEditor;
+      .constructor as typeof import('@nobita-editor/element').NobitaEditor;
     const full = new Editor(container, { doc, virtualize: false });
     const count = full.root.querySelectorAll('.nb-body > .nb-block').length;
     full.destroy();
@@ -454,7 +454,7 @@ test('a detached editor binds to its eventual scrolling ancestor', async ({
     container.id = 'preview';
     outer.append(container);
     const Editor = window.__host.editor!
-      .constructor as typeof import('@nobita/element').NobitaEditor;
+      .constructor as typeof import('@nobita-editor/element').NobitaEditor;
     new Editor(container, { doc: window.__host.doc! });
     document.body.append(outer);
   });

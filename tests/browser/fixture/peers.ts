@@ -5,8 +5,8 @@ import {
   createDoc,
   type CollaborationAdapter,
   type PeerPresence,
-} from '@nobita/core';
-import { type NobitaEditorElement } from '@nobita/element';
+} from '@nobita-editor/core';
+import { type NobitaEditorElement } from '@nobita-editor/element';
 export async function setupPeers(history = true) {
   const one = document.querySelector<NobitaEditorElement>('#editor')!,
     two = document.createElement('nobita-editor') as NobitaEditorElement;

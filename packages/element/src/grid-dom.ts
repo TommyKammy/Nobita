@@ -1,6 +1,6 @@
 // Shared by table and database views. Keep database-only UI out of the table chunk.
-import { normalizeRuns, plainText } from '@nobita/core';
-import type { BooleanMarkKey, InlineRun, PageInfo } from '@nobita/core';
+import { normalizeRuns, plainText } from '@nobita-editor/core';
+import type { BooleanMarkKey, InlineRun, PageInfo } from '@nobita-editor/core';
 import { btn } from './button.js';
 import type { IconName } from './icons.js';
 import { readRunsFromDom, renderInlineRuns } from './inline-dom.js';

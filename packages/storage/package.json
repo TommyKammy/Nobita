@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/storage",
+  "name": "@nobita-editor/storage",
   "version": "0.1.1",
   "description": "Optional persistence adapters for Nobita plain-JSON documents.",
   "type": "module",
@@ -28,7 +28,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@nobita/core": "workspace:*"
+    "@nobita-editor/core": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^3.2.4"

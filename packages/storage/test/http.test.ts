@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBlock, createDoc } from '@nobita/core';
+import { createBlock, createDoc } from '@nobita-editor/core';
 import { DocumentConflictError } from '../src/errors.js';
 import { HttpDocumentStore } from '../src/http.js';
 

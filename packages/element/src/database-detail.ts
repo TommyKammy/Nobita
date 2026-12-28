@@ -6,13 +6,13 @@ import {
   databaseCellText,
   normalizeRuns,
   safeHref,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   DatabaseCell,
   DatabaseColumn,
   DatabaseRow,
   DatabaseView as DatabaseViewConfig,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { handleHistoryKey, imeKey, placeCaret } from './dom.js';
 import { iconSpan } from './icons.js';
 import { readRunsFromDom, renderInlineRuns } from './inline-dom.js';

@@ -1,4 +1,4 @@
-import { createEditor } from '@nobita/element/lite';
+import { createEditor } from '@nobita-editor/element/lite';
 
 const people = [{ id: 'alice', label: 'Alice' }];
 export const editor = createEditor(document.querySelector('main'), {

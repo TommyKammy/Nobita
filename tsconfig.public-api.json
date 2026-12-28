@@ -4,13 +4,13 @@
     "noEmit": true,
     "customConditions": [],
     "paths": {
-      "@nobita/react": ["./packages/react/dist/index.d.ts"],
-      "@nobita/react/lite": ["./packages/react/dist/lite.d.ts"],
-      "@nobita/core": ["./packages/core/dist/index.d.ts"],
-      "@nobita/element/lite": ["./packages/element/dist/lite.d.ts"],
-      "@nobita/element/locales/ja": ["./packages/element/dist/locales/ja.d.ts"],
-      "@nobita/element/table-of-contents": ["./packages/element/dist/table-of-contents.d.ts"],
-      "@nobita/element": ["./packages/element/dist/index.d.ts"]
+      "@nobita-editor/react": ["./packages/react/dist/index.d.ts"],
+      "@nobita-editor/react/lite": ["./packages/react/dist/lite.d.ts"],
+      "@nobita-editor/core": ["./packages/core/dist/index.d.ts"],
+      "@nobita-editor/element/lite": ["./packages/element/dist/lite.d.ts"],
+      "@nobita-editor/element/locales/ja": ["./packages/element/dist/locales/ja.d.ts"],
+      "@nobita-editor/element/table-of-contents": ["./packages/element/dist/table-of-contents.d.ts"],
+      "@nobita-editor/element": ["./packages/element/dist/index.d.ts"]
     }
   },
   "include": [

@@ -33,13 +33,13 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
 | Data views | Multiple named table and board views per database, AFFiNE-style view settings (`⋯`), per-view column order/widths/visibility, nested AND/OR filters, multi-sort, container-aware expandable search (auto-hidden below `560px`), footer statistics, sticky add-column/new-record controls, table grouping/collapse with persisted group state; rich-text cells (`B`/`I`/`U`/`S`/code toolbar & shortcuts, highlight/color rendering, IME & plain-text paste safe), editable record pages (`row.page.content`), board card covers (`coverColumnId`), board card add/open/drag-reorder/group actions (preserving multi-select tags), right-click menus on rows/columns/board cards, drag cell selection & fill, TSV copy/paste, readonly view switching & record-page viewing; 13 column types including formulas and bidirectional relations |
 | Menus | Slash menu with fuzzy search and block/page actions (move/copy/link/new page), block handle & Notion-style right-click context menus (single/multi-block, simple tables, database rows/columns/board cards; `Shift+Right-click` preserves native menu), selection toolbar with Turn into / Align / format / Color, link popover, `@` mention picker, `[[` page link picker |
 | Host extensions | [Custom block renderers and slash commands](#host-defined-blocks) with portable JSON payloads, [per-editor UI dictionaries](#ui-dictionaries) and an optional Japanese locale |
-| Workspace | Pure DOM-free `@nobita/core` primitives for backlinks, cycle-safe page trees, breadcrumbs, reparenting, full-text search, and soft-delete Trash; wired into `apps/demo` with drag-and-drop sidebar tree, collapsible backlinks panel, Trash view (search, read-only preview banner, Undo toast, restore & permanent delete), and sidebar right-click menus |
+| Workspace | Pure DOM-free `@nobita-editor/core` primitives for backlinks, cycle-safe page trees, breadcrumbs, reparenting, full-text search, and soft-delete Trash; wired into `apps/demo` with drag-and-drop sidebar tree, collapsible backlinks panel, Trash view (search, read-only preview banner, Undo toast, restore & permanent delete), and sidebar right-click menus |
 | Drag | Reorder blocks, drop between blocks or nest into a block |
 | Markdown | `# `, `- `, `1. `, `[] `, `> `, ` ``` `, `--- `, Markdown tables; inline `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `[links](url)` |
 | Clipboard | Rich HTML, Markdown, plain text, a private `application/x-nobita+json` format, and image paste through an upload adapter |
 | Long documents | Windowed rendering, selection across unmounted blocks, IME input, nested-block navigation and full-document printing |
 | Collaboration | Optional Yjs and Automerge adapters for concurrent edits, offline merging, local Undo/Redo and remote selections |
-| Persistence | JSON in / JSON out, `onChange`, `setDoc`, readonly mode (read-only view switching and record pages in databases), theming; optional `@nobita/storage` adapters for localStorage, SQLite/D1 and HTTP |
+| Persistence | JSON in / JSON out, `onChange`, `setDoc`, readonly mode (read-only view switching and record pages in databases), theming; optional `@nobita-editor/storage` adapters for localStorage, SQLite/D1 and HTTP |
 | A11y | Keyboard menus and row/card actions (`Mod+Enter` opens record pages), record-page modal focus trap & focus restoration, `:focus-visible` outlines, `aria-pressed` / `data-active` formatting toolbars, `@media (hover: none)` touch controls |
 
 ## Quick start
@@ -59,7 +59,7 @@ To try the standalone build, extract `nobita-0.1.1-standalone.zip` and open `ind
 
 For browser modules, serve `nobita.js` over HTTP(S) and use `import { createEditor } from './nobita.js'`. Both standalone builds include the styles, tables and database UI. Load one build per page. The optional dictionary is an ES module at `./locales/ja.js`. For collaboration, also serve `nobita.collaboration.js` in the editor's directory and supply an adapter.
 
-Examples with `@nobita/…` imports use a workspace or installed packages and an ESM bundler. Download the package archives from [GitHub Releases](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.1) and [install them locally](docs/release.md#install-local-packages). Public registry availability is separate from the version in the manifests.
+Install with `npm install @nobita-editor/core @nobita-editor/element`. Examples use an ESM bundler.
 
 ### Run from source
 
@@ -87,7 +87,7 @@ pnpm dev          # demo at http://127.0.0.1:5173
 
 ```html
 <script type="module">
-  import '@nobita/element'; // auto-defines <nobita-editor>
+  import '@nobita-editor/element'; // auto-defines <nobita-editor>
 
   const editor = document.querySelector('nobita-editor');
   editor.doc = await fetch('/doc.json').then(response => response.json());
@@ -105,8 +105,8 @@ pnpm dev          # demo at http://127.0.0.1:5173
 ### Imperative API
 
 ```ts
-import { createEditor } from '@nobita/element';
-import type { Doc } from '@nobita/core';
+import { createEditor } from '@nobita-editor/element';
+import type { Doc } from '@nobita-editor/core';
 
 const editor = createEditor(document.querySelector('#editor')!, {
   doc: await fetch('/doc.json').then(response => response.json()) as Doc,
@@ -128,7 +128,7 @@ The editor renders the visible window plus 800 px on each side for large block l
 
 ### Lightweight embeds
 
-For a reply box, import `createEditor` from `@nobita/element/lite`. This entry mounts the same editor and loads the table and database views individually when first rendered. Use an ESM build with code splitting and serve all emitted chunks. The main entry still registers `<nobita-editor>` and renders both views synchronously.
+For a reply box, import `createEditor` from `@nobita-editor/element/lite`. This entry mounts the same editor and loads the table and database views individually when first rendered. Use an ESM build with code splitting and serve all emitted chunks. The main entry still registers `<nobita-editor>` and renders both views synchronously.
 
 [Minimal example](packages/element/examples/lite.js) · [Loading and recovery](docs/public-api.md#lightweight-editor) · [Bundle measurements](docs/testing.md#lightweight-editor-bundles)
 
@@ -136,7 +136,7 @@ For a reply box, import `createEditor` from `@nobita/element/lite`. This entry m
 
 ```tsx
 import { useRef } from 'react';
-import { NobitaEditor, type NobitaReactHandle } from '@nobita/react';
+import { NobitaEditor, type NobitaReactHandle } from '@nobita-editor/react';
 
 export function Document() {
   const editor = useRef<NobitaReactHandle>(null);
@@ -153,15 +153,15 @@ export function Document() {
 }
 ```
 
-React manages the host element. Nobita renders the blocks. For on-demand table and database views, change the import to `@nobita/react/lite` and enable ESM code splitting. Both entries accept an `extensions` array and preserve undo history when a controlled parent returns the same document or its exact compact JSON. [React integration](packages/react/README.md)
+React manages the host element. Nobita renders the blocks. For on-demand table and database views, change the import to `@nobita-editor/react/lite` and enable ESM code splitting. Both entries accept an `extensions` array and preserve undo history when a controlled parent returns the same document or its exact compact JSON. [React integration](packages/react/README.md)
 
 ### Collaborative editing
 
-Install either `@nobita/collab-yjs` with `yjs`, or `@nobita/collab-automerge` with `@automerge/automerge`. Initialize the document once and share its CRDT history with subsequent replicas. The host provides the transport. Use the same adapter version on all connected clients. This version reads older paragraph splits and upgrades their boundaries on the first local edit.
+Install either `@nobita-editor/collab-yjs` with `yjs`, or `@nobita-editor/collab-automerge` with `@automerge/automerge`. Initialize the document once and share its CRDT history with subsequent replicas. The host provides the transport. Use the same adapter version on all connected clients. This version reads older paragraph splits and upgrades their boundaries on the first local edit.
 
 ```ts
 import * as Y from 'yjs';
-import { YjsCollaborationAdapter } from '@nobita/collab-yjs';
+import { YjsCollaborationAdapter } from '@nobita-editor/collab-yjs';
 
 const shared = new Y.Doc();
 const adapter = new YjsCollaborationAdapter(shared, editor.doc);
@@ -189,7 +189,7 @@ For remote selections, pass `awarenessPresence(awareness, user)` to the Yjs adap
 
 Hosts can read and write plain JSON documents through the editor API. Persistence adapters are packaged separately.
 
-`@nobita/storage` is an optional package for hosts that want a ready-made persistence port:
+`@nobita-editor/storage` is an optional package for hosts that want a ready-made persistence port:
 
 | Adapter | Use |
 | --- | --- |
@@ -199,7 +199,7 @@ Hosts can read and write plain JSON documents through the editor API. Persistenc
 | `SqlDocumentStore` | Local SQLite and Cloudflare D1 through a small `SqlDriver` |
 
 ```ts
-import { LocalStorageDocumentStore } from '@nobita/storage';
+import { LocalStorageDocumentStore } from '@nobita-editor/storage';
 
 const store = new LocalStorageDocumentStore();
 const stored = await store.load('page-id');
@@ -373,8 +373,8 @@ Options include `dictionary`, `virtualize`, `collaboration`, `databaseProvider`,
 Use `registerCustomBlock` to render a saved block and `registerSlashBlock` to let users insert a new one. Both registrations belong to one editor. This example adds a ticket card command labeled 案件カード to an editor mounted in `<div id="tickets"></div>`.
 
 ```ts
-import { createBlock, createDoc } from '@nobita/core';
-import { createEditor } from '@nobita/element';
+import { createBlock, createDoc } from '@nobita-editor/core';
+import { createEditor } from '@nobita-editor/element';
 
 const editor = createEditor(document.querySelector<HTMLElement>('#tickets')!, {
   doc: createDoc({ blocks: [createBlock('paragraph')] }),
@@ -412,8 +412,8 @@ Pass a partial `NobitaDictionary` to `createEditor` to override menu, toolbar an
 For a Japanese UI, import `ja` and override any product-specific terms. The Japanese dictionary is a separate module.
 
 ```ts
-import { createEditor, type NobitaDictionary } from '@nobita/element';
-import { ja } from '@nobita/element/locales/ja';
+import { createEditor, type NobitaDictionary } from '@nobita-editor/element';
+import { ja } from '@nobita-editor/element/locales/ja';
 
 const dictionary = { ...ja, 'New Record': '案件を追加' } satisfies NobitaDictionary;
 createEditor(document.querySelector<HTMLElement>('#editor')!, { dictionary });
@@ -453,7 +453,7 @@ Typing `@` opens the picker; mention references stay atomic while typing and del
 Set `sanitizeMediaUrl` and `onBlockedMediaUrl` as `createEditor` options or as properties on `<nobita-editor>`. Set the initial policy before mounting a document with stored attachments.
 
 ```ts
-import { createEditor, type MediaUrlSanitizer } from '@nobita/element';
+import { createEditor, type MediaUrlSanitizer } from '@nobita-editor/element';
 
 const sanitizeMediaUrl: MediaUrlSanitizer = url => {
   const target = new URL(url, location.href);
@@ -487,7 +487,7 @@ pageCache.set('p1', { id: 'p1', title: 'Product roadmap' });
 editor.refreshPageLinks();
 ```
 
-`@nobita/core` also exports pure, DOM-free workspace helpers (`extractPageLinks`, `buildBacklinkIndex`, `getBacklinks`, `buildPageTree`, `getPageBreadcrumbs`, `canReparentPage`, `isTrashedPage`, `partitionTrashedPages`, `collectTrashTargetIds`, `resolveRestoreParentId`, `collectRestoreTargetIds`, `searchWorkspacePages`) so hosts can build backlinks panels, drag-and-drop page trees, Trash workflows, and full-text search without coupling them to the editor bundle.
+`@nobita-editor/core` also exports pure, DOM-free workspace helpers (`extractPageLinks`, `buildBacklinkIndex`, `getBacklinks`, `buildPageTree`, `getPageBreadcrumbs`, `canReparentPage`, `isTrashedPage`, `partitionTrashedPages`, `collectTrashTargetIds`, `resolveRestoreParentId`, `collectRestoreTargetIds`, `searchWorkspacePages`) so hosts can build backlinks panels, drag-and-drop page trees, Trash workflows, and full-text search without coupling them to the editor bundle.
 
 The placeholder behaves like AFFiNE: it appears only on the **focused empty paragraph** (or heading, which shows “Heading 1/2/3/4/5/6”), and disappears as soon as text exists or focus leaves the body. It is not shown while the page title is focused. The default is `Type '/' for commands`; set `placeholder` to override the paragraph text.
 
@@ -585,12 +585,12 @@ The following sizes are in bytes, measured on Node.js 22.23.5 using level-9 gzip
 
 | Package README | Role |
 | --- | --- |
-| [@nobita/core](packages/core/README.md) | DOM-free document model, editing commands, history, and Markdown and JSON serialization. |
-| [@nobita/element](packages/element/README.md) | Browser editor with block rendering, selection, menus and database views. Embed it with `<nobita-editor>` or `createEditor()`. |
-| [@nobita/react](packages/react/README.md) | React wrapper for the web component, with document props, change callbacks and an editor ref. |
-| [@nobita/storage](packages/storage/README.md) | Optional document persistence in memory, Web Storage, SQLite or Cloudflare D1, or through an HTTP API. |
-| [@nobita/collab-yjs](packages/collab-yjs/README.md) | Optional Yjs adapter for concurrent editing and remote selections through awareness. |
-| [@nobita/collab-automerge](packages/collab-automerge/README.md) | Optional Automerge adapter for concurrent editing and merging offline changes through binary snapshots. |
+| [@nobita-editor/core](packages/core/README.md) | DOM-free document model, editing commands, history, and Markdown and JSON serialization. |
+| [@nobita-editor/element](packages/element/README.md) | Browser editor with block rendering, selection, menus and database views. Embed it with `<nobita-editor>` or `createEditor()`. |
+| [@nobita-editor/react](packages/react/README.md) | React wrapper for the web component, with document props, change callbacks and an editor ref. |
+| [@nobita-editor/storage](packages/storage/README.md) | Optional document persistence in memory, Web Storage, SQLite or Cloudflare D1, or through an HTTP API. |
+| [@nobita-editor/collab-yjs](packages/collab-yjs/README.md) | Optional Yjs adapter for concurrent editing and remote selections through awareness. |
+| [@nobita-editor/collab-automerge](packages/collab-automerge/README.md) | Optional Automerge adapter for concurrent editing and merging offline changes through binary snapshots. |
 
 ### Demo, examples and documentation
 
@@ -606,7 +606,7 @@ Nobita began with an analysis of AFFiNE 0.27.x, both the live app and the BlockS
 
 That last point matters: Chromium clamps ranges that span separate `contenteditable` elements inside a shadow root. To get real cross-block selection, formatting, copy and delete, Nobita places all blocks inside **one** contenteditable body while keeping per-block rendering and a block/offset selection model. The trade-off and internals are documented in [docs/architecture.md](docs/architecture.md).
 
-Data views follow the same rule: one `database` block, model-driven rich-text runs via `@nobita/core`, delegated table listeners, structural-key + reference-identity sync to avoid rebuilding the grid while typing, and plain row JSON. No grid library is shipped.
+Data views follow the same rule: one `database` block, model-driven rich-text runs via `@nobita-editor/core`, delegated table listeners, structural-key + reference-identity sync to avoid rebuilding the grid while typing, and plain row JSON. No grid library is shipped.
 
 A command-by-command comparison with AFFiNE is in [docs/command-comparison.md](docs/command-comparison.md).
 

@@ -1,4 +1,4 @@
-import { duplicateBlockTree, type Block, type DatabaseResolver } from '@nobita/core';
+import { duplicateBlockTree, type Block, type DatabaseResolver } from '@nobita-editor/core';
 import { serializeBlocksForClipboard } from './clipboard.js';
 
 type ClipboardPayload = ReturnType<typeof serializeBlocksForClipboard>;

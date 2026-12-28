@@ -14,7 +14,7 @@ import {
   parseDoc,
   plainText,
   TEXT_COLOR_RGB_REFERENCES,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   Block,
   DatabaseResolver,
@@ -23,7 +23,7 @@ import type {
   InlineRun,
   TableData,
   TextColor,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 
 const BLOCK_TAGS = new Set([
   'ADDRESS',

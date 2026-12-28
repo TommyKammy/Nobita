@@ -2,7 +2,7 @@ const wrap = (body: string): string =>
   `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
 /**
- * Demo-only shell icons. Keeping them out of `@nobita/element` avoids shipping
+ * Demo-only shell icons. Keeping them out of `@nobita-editor/element` avoids shipping
  * sidebar and marketing chrome in the editor bundle.
  */
 export const demoIcon = {

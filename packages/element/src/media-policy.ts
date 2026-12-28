@@ -1,4 +1,4 @@
-import { safeHref, safeImageSrc, type Block, type DatabaseCell, type DatabaseData } from '@nobita/core';
+import { safeHref, safeImageSrc, type Block, type DatabaseCell, type DatabaseData } from '@nobita-editor/core';
 
 export type MediaUrlKind = 'image' | 'file' | 'avatar';
 export type MediaUrlSanitizer = (url: string, kind: MediaUrlKind) => string | null;

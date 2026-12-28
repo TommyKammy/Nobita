@@ -7,7 +7,7 @@ import {
   insertBlockRelative,
   setBlockType,
   TURN_INTO_TYPES,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   Block,
   BlockProps,
@@ -17,7 +17,7 @@ import type {
   HeadingLevel,
   Point,
   TextAlign,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { blockIcon, type IconName } from './icons.js';
 import type { MenuItem } from './menu.js';
 

@@ -1,8 +1,8 @@
-import type { NobitaEditorProps as ReactProps } from '@nobita/react';
-import type { NobitaEditorProps as LiteReactProps } from '@nobita/react/lite';
-import type { NobitaExtension } from '@nobita/element/lite';
-import { registerTableOfContents as installContents } from '@nobita/element/table-of-contents';
-import { createEditor as createLiteEditor, type NobitaOptions as LiteOptions } from '@nobita/element/lite';
+import type { NobitaEditorProps as ReactProps } from '@nobita-editor/react';
+import type { NobitaEditorProps as LiteReactProps } from '@nobita-editor/react/lite';
+import type { NobitaExtension } from '@nobita-editor/element/lite';
+import { registerTableOfContents as installContents } from '@nobita-editor/element/table-of-contents';
+import { createEditor as createLiteEditor, type NobitaOptions as LiteOptions } from '@nobita-editor/element/lite';
 import {
   NobitaEditorElement,
   createEditor,
@@ -21,9 +21,9 @@ import {
   type NobitaPageOpenDetail,
   type NobitaTheme,
   type PageProvider,
-} from '@nobita/element';
-// @ts-expect-error - Menu is intentionally internal to @nobita/element
-import { Menu } from '@nobita/element';
+} from '@nobita-editor/element';
+// @ts-expect-error - Menu is intentionally internal to @nobita-editor/element
+import { Menu } from '@nobita-editor/element';
 import {
   blocksToMarkdown,
   buildBacklinkIndex,
@@ -53,7 +53,7 @@ import {
   type EditorSelection,
   type PageInfo,
   type TableData,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 
 export function liteFixture(host: HTMLElement, options: LiteOptions): ReturnType<typeof createEditor> {
   return createLiteEditor(host, options);
@@ -153,7 +153,7 @@ export function publicApiFixture(host: HTMLElement): void {
   void editor;
 }
 
-export function connectPeer(host: NobitaEditorElement, adapter: import('@nobita/core').CollaborationAdapter) {
+export function connectPeer(host: NobitaEditorElement, adapter: import('@nobita-editor/core').CollaborationAdapter) {
   const options: NobitaOptions = {collaboration:adapter};
   host.collaboration = options.collaboration;
   return host.editor?.setCollaboration(adapter);

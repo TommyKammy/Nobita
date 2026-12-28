@@ -14,7 +14,7 @@ const dir = fileURLToPath(new URL('../dist/release/' + name + '/', import.meta.u
 const sums = readFileSync(join(dir, 'SHA256SUMS'), 'utf8').trim().split('\n');
 const zip = name + '-standalone.zip';
 const expected = new Set([zip, ...['core', 'element', 'storage', 'react', 'collab-yjs', 'collab-automerge']
-  .map(pkg => `nobita-${pkg}-${version}.tgz`)]);
+  .map(pkg => `nobita-editor-${pkg}-${version}.tgz`)]);
 for (const line of sums) {
   const [hash, file] = line.split('  ');
   assert(expected.delete(file), 'Unexpected file: ' + file);

@@ -5,8 +5,8 @@ import {
   marksEqual,
   normalizeRuns,
   safeHref,
-} from '@nobita/core';
-import type { InlineMark, InlineRun, PageInfo } from '@nobita/core';
+} from '@nobita-editor/core';
+import type { InlineMark, InlineRun, PageInfo } from '@nobita-editor/core';
 import { isBlockElement, stripZeroWidth } from './dom.js';
 export { domPointToRunsOffset, runsOffsetToDomPoint } from './dom.js';
 

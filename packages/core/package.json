@@ -1,5 +1,5 @@
 {
-  "name": "@nobita/core",
+  "name": "@nobita-editor/core",
   "version": "0.1.1",
   "description": "Framework-free document model, commands and serialization for the Nobita editor.",
   "type": "module",

@@ -1,4 +1,4 @@
-import type { EditorStore } from '@nobita/core';
+import type { EditorStore } from '@nobita-editor/core';
 import { selectionOffsets, setSelectionOffsets } from './dom.js';
 
 /** The IME owns the title DOM until it commits or cancels. The store may

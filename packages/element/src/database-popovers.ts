@@ -15,7 +15,7 @@ import {
   databaseSorts,
   databaseStatValue,
   groupedDatabaseRows,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import type {
   DatabaseCell,
   DatabaseColumn,
@@ -27,7 +27,7 @@ import type {
   DatabaseRow,
   DatabaseStatType,
   DatabaseView as DatabaseViewConfig,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 import { openAnchoredPopover, type FloatingAnchor } from './floating.js';
 import type { IconName } from './icons.js';
 import {

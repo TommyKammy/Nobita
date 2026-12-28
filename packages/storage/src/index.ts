@@ -3,7 +3,7 @@ export type {
   DocumentStore,
   SaveDocumentOptions,
   StoredDoc,
-} from '@nobita/core';
+} from '@nobita-editor/core';
 
 export { DocumentConflictError, DocumentStoreError } from './errors.js';
 export { MemoryDocumentStore } from './memory.js';

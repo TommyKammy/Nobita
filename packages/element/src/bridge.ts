@@ -1,5 +1,5 @@
 import type { Translate } from './dictionary.js';
-import type { CalloutTone, DatabaseData, DatabaseResolver, DatabaseTarget, PageInfo, TableData } from '@nobita/core';
+import type { CalloutTone, DatabaseData, DatabaseResolver, DatabaseTarget, PageInfo, TableData } from '@nobita-editor/core';
 import type { BlockView } from './block-view.js';
 import type { MediaUrlKind } from './media-policy.js';
 

@@ -1,6 +1,6 @@
-import { ja } from '@nobita/element/locales/ja';
-import { createEditor, type NobitaDictionary, type NobitaEditorElement } from '@nobita/element';
-import { createBlock, createDatabaseData, createDoc } from '@nobita/core';
+import { ja } from '@nobita-editor/element/locales/ja';
+import { createEditor, type NobitaDictionary, type NobitaEditorElement } from '@nobita-editor/element';
+import { createBlock, createDatabaseData, createDoc } from '@nobita-editor/core';
 
 export { ja };
 

@@ -14,7 +14,7 @@ async function open(root) {
         import { createElement, createRef, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { flushSync } from 'react-dom';
-        import { NobitaEditor } from '@nobita/react';
+        import { NobitaEditor } from '@nobita-editor/react';
 
         const ref = createRef();
         const host = document.querySelector('main');
