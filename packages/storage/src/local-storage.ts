@@ -64,7 +64,8 @@ export class LocalStorageDocumentStore implements DocumentStore {
   #write<T>(id: string, fn: () => T): Promise<T> {
     // Serialize participating tabs. Other writers can bypass Web Locks.
     const locks = globalThis.navigator?.locks;
-    return locks ? locks.request(this.#key(id), fn) : Promise.resolve(fn());
+    // Node 26 can retain the lock on a synchronous throw. Return a rejection instead.
+    return locks ? locks.request(this.#key(id), async () => fn()) : Promise.resolve(fn());
   }
 
   #save(doc: Doc, options: SaveDocumentOptions): DocSummary {

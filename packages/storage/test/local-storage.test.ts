@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createBlock, createDoc } from '@nobita-editor/core';
 import { DocumentConflictError } from '../src/errors.js';
 import {
@@ -75,6 +75,26 @@ describe('LocalStorageDocumentStore', () => {
       DocumentConflictError
     );
     expect((await store.save(doc('Second'), { version: 1 })).version).toBe(2);
+  });
+
+  it('returns a rejected promise to Web Locks on conflict so the next write can proceed', async () => {
+    // Exercise the lock path even on Node versions without navigator.locks.
+    const request = vi.fn((_name: string, write: () => unknown) => write());
+    vi.stubGlobal('navigator', { locks: { request } });
+    try {
+      const store = new LocalStorageDocumentStore({ storage: new FakeStorage() });
+      await store.save(doc('First'), { version: 0 });
+      await expect(store.save(doc('Stale'), { version: 0 })).rejects.toBeInstanceOf(
+        DocumentConflictError
+      );
+      expect(request.mock.results[1]).toMatchObject({
+        type: 'return',
+        value: expect.any(Promise),
+      });
+      expect((await store.save(doc('Second'), { version: 1 })).version).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ignores unrelated keys and reports deletion', async () => {
