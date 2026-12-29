@@ -1,6 +1,6 @@
 import { bindTitleInput } from './title-input.js';
 import { startBlockDrag } from './block-drag.js';
-import { deletionRange, isSlashPosition, markdownShortcut } from './input-rules.js';
+import { deletionRange, isSlashPosition, japaneseBold, markdownShortcut } from './input-rules.js';
 import { writeBlocksToClipboard, writeClipboardData, writePlainTextToClipboard } from './clipboard-write.js';
 import { createTranslator, type NobitaDictionary, type Translate } from './dictionary.js';
 import type { CollaborationAdapter } from '@nobita-editor/core';
@@ -981,7 +981,7 @@ export class EditorBase implements BlockHost {
     }
   }
 
-  domInput(blockId: string): void {
+  domInput(blockId: string, confirmed = ''): void {
     if (this.#readonly) return;
     const view = this.#findView(blockId);
     if (!view) return;
@@ -996,7 +996,8 @@ export class EditorBase implements BlockHost {
     }
     const caret: Point = { blockId, offset };
     const next = replaceBlockText(this.store.doc, blockId, runs);
-    this.#commit(next, caretSelection(caret), { mergeKey: `text:${blockId}` });
+    if (confirmed && view.block.type !== 'code' && this.#formatJapanese(next, caret, runs, confirmed)) return;
+    this.#commit(next, caretSelection(caret), { mergeKey: this.#typingKey(blockId) });
   }
 
   keyDown(blockId: string, event: KeyboardEvent): void {
@@ -1191,7 +1192,7 @@ export class EditorBase implements BlockHost {
     }
     if (payload.inline && payload.blocks.length === 1 && payload.blocks[0]?.type === 'paragraph') {
       const text = plainText(payload.blocks[0].text);
-      this.#insertText(blockId, text);
+      this.#insertText(blockId, text, null);
       return;
     }
     this.#insertBlocks(payload.blocks);
@@ -1646,7 +1647,7 @@ export class EditorBase implements BlockHost {
         } else if (range && (this.#pendingMarks || range.anchor.blockId !== range.focus.blockId)) {
           this.#restoreSelection(range, true);
           this.#insertText(range.anchor.blockId, event.data, range);
-        } else if (blockId) this.domInput(blockId);
+        } else if (blockId) this.domInput(blockId, event.data);
         this.#syncSlashMenu();
         this.#syncPlaceholders();
       },
@@ -2207,7 +2208,7 @@ export class EditorBase implements BlockHost {
   #commit(
     next: Doc,
     caret: EditorSelection | null,
-    options: { history?: boolean; mergeKey?: string; restore?: boolean } = {}
+    options: { history?: boolean; mergeKey?: string; restore?: boolean; undoBase?: { doc: Doc; selection: EditorSelection }; mergedUndoBase?: { doc: Doc; selection: EditorSelection } } = {}
   ): void {
     if (next === this.store.doc) {
       if (caret) this.#restoreSelection(caret);
@@ -2223,6 +2224,8 @@ export class EditorBase implements BlockHost {
     }
     this.store.update(() => next, {
       ...(caret ? { selection: caret } : {}),
+      ...(options.mergedUndoBase && { mergedUndoBase: options.mergedUndoBase }),
+      ...(options.undoBase && { undoBase: options.undoBase }),
       ...(options.history === false ? { history: false } : {}),
       ...(options.mergeKey ? { mergeKey: options.mergeKey } : {}),
     });
@@ -2237,6 +2240,31 @@ export class EditorBase implements BlockHost {
     const view = this.#findView(blockId);
     if (!view) return { blockId, offset: 0 };
     return { blockId, offset: view.caretOffset() };
+  }
+
+  #typingGroup = 0;
+  #literalSuffix: { doc: Doc; caret: Point; runs: Block['text'] } | undefined;
+
+  #typingKey(id: string): string {
+    return `text:${this.#typingGroup}:${id}`;
+  }
+
+  #formatJapanese(doc: Doc, caret: Point, runs: Block['text'], inserted: string): boolean {
+    if (!/[^\x00-\x7F]/u.test(inserted)) return false;
+    const formatted = japaneseBold(runs, caret.offset - inserted.length, caret.offset);
+    if (!formatted) return false;
+    this.#typingGroup++;
+    if (this.#disconnect) {
+      this.store.update(() => doc, { history: false, selection: caretSelection(caret) });
+      if (this.doc !== doc || this.#readonly || this.#destroyed) return true;
+    }
+    this.#commit(replaceBlockText(doc, caret.blockId, formatted),
+      caretSelection({ ...caret, offset: caret.offset - 4 }), {
+        mergeKey: this.#typingKey(caret.blockId),
+        undoBase: { doc, selection: caretSelection(caret) },
+      });
+    this.#literalSuffix = { doc: this.doc, caret: { ...caret, offset: caret.offset - 4 }, runs };
+    return true;
   }
 
   /** ---- input ---- */
@@ -2268,17 +2296,34 @@ export class EditorBase implements BlockHost {
           this.#slash = null;
           this.#menu.close();
         }
-        this.#commit(doc, caretSelection(caret), inline ? { mergeKey: `text:${point.blockId}` } : {});
+        this.#commit(doc, caretSelection(caret), inline ? { mergeKey: this.#typingKey(point.blockId) } : {});
         if (caret.blockId !== point.blockId) this.#focusBlock(caret.blockId, 0);
         return;
       }
     }
 
+    const literal = this.#literalSuffix;
+    this.#literalSuffix = undefined;
     const runs = insertTextAt(block.text, point.offset, text, block.type === 'code' ? {} : this.#pendingMarks);
     doc = replaceBlockText(doc, point.blockId, runs);
     const caret: Point = { blockId: point.blockId, offset: point.offset + text.length };
     this.#pendingMarks = undefined;
-    this.#commit(doc, caretSelection(caret), replacement !== undefined ? {} : { mergeKey: `text:${point.blockId}` });
+    if (replacement !== null && block.type !== 'code' && this.#formatJapanese(doc, caret, runs, text)) return;
+    if (literal && literal.doc === this.doc && literal.caret.blockId === point.blockId &&
+        literal.caret.offset === point.offset && (!selection || isCollapsed(selection)) &&
+        replacement === undefined) {
+      const raw = insertTextAt(literal.runs, point.offset + 4, text);
+      this.#commit(doc, caretSelection(caret), {
+        mergeKey: this.#typingKey(point.blockId),
+        mergedUndoBase: {
+          doc: replaceBlockText(doc, point.blockId, raw),
+          selection: caretSelection({ ...caret, offset: caret.offset + 4 }),
+        },
+      });
+      this.#literalSuffix = { doc: this.doc, caret, runs: raw };
+    } else {
+      this.#commit(doc, caretSelection(caret), replacement !== undefined ? {} : { mergeKey: this.#typingKey(point.blockId) });
+    }
     if (replacement !== undefined || block.type === 'code') return;
 
     if (text === '/' && isSlashPosition(before, point.offset)) {

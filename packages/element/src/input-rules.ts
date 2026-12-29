@@ -62,3 +62,20 @@ export function markdownShortcut(doc: Doc, block: Block, offset: number, before:
     inline: true,
   };
 }
+
+/** Only newly typed or confirmed Japanese text can trigger a preceding bold span. */
+export function japaneseBold(runs: Block['text'], start: number, end: number) {
+  const text = plainText(runs);
+  const trigger = /(?<!\*)\*\*([^*\n]+)\*\*(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}、。！？「」])/gu;
+  const match = Array.from(text.slice(0, end).matchAll(trigger)).find(m => m.index + m[0].length >= start);
+  if (!match) return null;
+  const open = match.index;
+  const close = open + match[0].length - 2;
+  const span = sliceRuns(runs, open, close + 2);
+  if (span.some(r => r.marks?.mention || r.marks?.page || r.marks?.code)) return null;
+  return [
+    ...sliceRuns(runs, 0, open),
+    ...sliceRuns(runs, open + 2, close).map(r => ({ ...r, marks: { ...r.marks, bold: true as const } })),
+    ...sliceRuns(runs, close + 2, text.length),
+  ];
+}

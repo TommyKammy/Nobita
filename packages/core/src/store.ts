@@ -14,12 +14,15 @@ export interface UpdateOptions {
   mergeKey?: string;
   /** Undo a completed command to its document and caret with transient command text removed. */
   undoBase?: { doc: Doc; selection: EditorSelection | null };
+  /** Replace the literal undo snapshot only when extending an existing typing group. */
+  mergedUndoBase?: { doc: Doc; selection: EditorSelection | null };
   /** Selection to publish with the change. */
   selection?: EditorSelection | null;
   source?: string;
 }
 
 interface HistoryEntry {
+  hasUndoBase?: boolean;
   before: Doc;
   after: Doc;
   selectionBefore: EditorSelection | null;
@@ -162,11 +165,16 @@ export class EditorStore {
         now - last.time <= this.#mergeWindow &&
         this.#redo.length === 0;
       if (canMerge) {
+        if (last.hasUndoBase && options.mergedUndoBase) {
+          last.before = options.mergedUndoBase.doc;
+          last.selectionBefore = options.mergedUndoBase.selection;
+        }
         last.after = next;
         last.selectionAfter = selectionAfter;
         last.time = now;
       } else {
         const entry: HistoryEntry = {
+          hasUndoBase: !!options.undoBase,
           before: options.undoBase?.doc ?? previous,
           after: next,
           selectionBefore: options.undoBase ? options.undoBase.selection : selectionBefore,
