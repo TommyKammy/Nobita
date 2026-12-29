@@ -115,7 +115,7 @@ function parseBlock(value: unknown, seen: Set<string>): Block | null {
   return { id, type, text, props, children };
 }
 
-/** Parse untrusted JSON (a string or value) into a safe document. */
+/** Normalize editor input. Use validateDoc for strict storage checks. */
 export function parseDoc(input: unknown): Doc {
   let value: unknown = input;
   if (typeof input === 'string') {

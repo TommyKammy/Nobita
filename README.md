@@ -240,7 +240,7 @@ A document is deliberately simple, stable JSON:
 - `text` is an array of runs. Each run has `text` and optional `marks`.
 - `children` is a tree, used by nested lists and callouts.
 - `props` is small and typed: heading `level`, todo `checked`, code `language`, callout `tone`, image `src` / `caption`, table `table`, database `database`, alignment, collapsed state.
-- `parseDoc()` validates unknown JSON before it reaches the editor, deduplicates block ids, and fills defaults.
+- `parseDoc()` normalizes editor input, repairs duplicate block IDs and fills defaults. For storage, use [`validateDoc()` and host policy checks](docs/public-api.md#validate-before-storage).
 
 ### Data views
 

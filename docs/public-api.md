@@ -370,3 +370,41 @@ For excluded image uploads paste uses accompanying clipboard content or the file
 Any dictionary can add whitespace-separated search terms under `search:` plus
 the original English menu label. For example, `{ Table: 'Tableau', 'search:Table': 'grille matrice' }`
 keeps the translated label, English label and built-in keywords searchable.
+
+### Validate before storage
+
+`parseDoc` loads editor content tolerantly. It can replace malformed JSON with a
+fresh document, skip malformed blocks, generate IDs, replace duplicate block IDs,
+default missing props, normalize runs and discard fields. It throws for versions
+above 1. Applying it before validation would hide those repairs.
+
+Use `validateDoc` from core on the original JSON string or decoded JSON value.
+It works without a DOM in Node.js and Workers. It returns `{ ok: true }` or the
+first `{ ok: false, path, reason }` and leaves the input untouched.
+
+```ts
+import { validateDoc } from '@nobita-editor/core';
+
+export function checkBody(raw: string) {
+  return validateDoc(raw, {
+    maxBytes: 1_000_000,
+    maxDepth: 12,
+    allowedBlockTypes: ['paragraph', 'heading', 'quote', 'table'],
+  });
+}
+```
+
+- Only canonical version 1 documents pass. Missing defaults, changed values,
+  unknown fields and any other differences after loading fail, ignoring key order.
+  Known block props follow the loader’s shared schema. Enforce any stricter
+  per-type prop rules and validate host JSON in custom data and open settings separately.
+- The allow list applies literally to every block. Include paragraph for the editor
+  fallback. Root block depth is 1. JSON nesting is independently capped at 256.
+  Bytes count UTF-8 including whitespace for strings and compact JSON for values.
+  Without options there is no additional byte, block depth or type limit.
+- Built-in links and images use `safeHref` and `safeImageSrc`, including rich text
+  in tables and databases. Check permitted origins, relative destinations, media
+  ownership and data/blob URL policy separately.
+- Limit the request body before buffering. Check write permissions, tenant and
+  document identity, referenced resources, custom payloads, quotas and the expected
+  revision on the server before saving. Save only if all checks succeed.
