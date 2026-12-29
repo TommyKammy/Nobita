@@ -1,6 +1,6 @@
 import {
   atomicRangeAt, createBlock, insertBlockRelative, insertTextAt, matchBlockMarkdown,
-  matchInlineMarkdown, plainText, runsLength, setBlockType, sliceRuns, type Block, type Doc,
+  matchInlineMarkdown, plainText, runsLength, setBlockType, sliceRuns, type BlockType, type Block, type Doc,
 } from '@nobita-editor/core';
 import { replaceBlockText } from './selection.js';
 
@@ -35,9 +35,9 @@ export function deletionRange(block: Block, offset: number, backward: boolean, t
 }
 
 /** Resolve a space-triggered Markdown shortcut without touching the mounted selection. */
-export function markdownShortcut(doc: Doc, block: Block, offset: number, before: string) {
+export function markdownShortcut(doc: Doc, block: Block, offset: number, before: string, allows: (type: BlockType) => boolean) {
   const blockMatch = offset === before.length && matchBlockMarkdown(before + ' ');
-  if (blockMatch) {
+  if (blockMatch && allows(blockMatch.type)) {
     doc = setBlockType(doc, block.id, blockMatch.type, blockMatch.props);
     doc = replaceBlockText(doc, block.id, []);
     let blockId = block.id;

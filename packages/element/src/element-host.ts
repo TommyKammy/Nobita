@@ -35,6 +35,7 @@ export class EditorHost<Editor extends EditorBase> extends Base {
   #uploadImage: ImageUploadHandler | undefined;
   /** Set before connecting the element. */
   virtualize?: NobitaOptions['virtualize'];
+  allowedBlockTypes?: NobitaOptions['allowedBlockTypes'];
   dictionary?: NobitaOptions['dictionary'];
   databaseProvider?: NobitaOptions['databaseProvider'];
   resolveDatabase?: NobitaOptions['resolveDatabase'];
@@ -83,6 +84,7 @@ export class EditorHost<Editor extends EditorBase> extends Base {
     this.#editor = this.#mount(this, {
       ...(doc === undefined ? {} : { doc }),
       ...(this.virtualize !== undefined && { virtualize: this.virtualize }),
+      ...(this.allowedBlockTypes && { allowedBlockTypes: this.allowedBlockTypes }),
       ...(this.dictionary && { dictionary: this.dictionary }),
       readonly: this.hasAttribute('readonly'),
       theme: (this.getAttribute('theme') as NobitaTheme | null) ?? 'light',

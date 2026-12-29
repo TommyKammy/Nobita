@@ -33,7 +33,7 @@ export interface NobitaReactHandle<Host extends NobitaEditorElement = NobitaEdit
   redo(): boolean;
 }
 
-export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'virtualize' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
+export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'virtualize' | 'allowedBlockTypes' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
   doc?: Doc | string;
   /** Installed per editor and disposed in reverse order when the list changes or on unmount. */
   extensions?: readonly NobitaExtension[];
@@ -221,6 +221,7 @@ export function createReactEditor<Host extends NobitaEditorElement>(tag: string,
     return createElement(tag, {
       ref: hostRef,
       ...(props.virtualize !== undefined && { virtualize: props.virtualize }),
+      ...(props.allowedBlockTypes && { allowedBlockTypes: props.allowedBlockTypes }),
       ...(props.dictionary && { dictionary: props.dictionary }),
       ...(props.className ? { class: props.className } : {}),
       ...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {}),

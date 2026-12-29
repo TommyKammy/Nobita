@@ -351,3 +351,16 @@ const unregister = registerTableOfContents(editor);
 ```
 
 Type `/toc`, `/table of contents` or `/目次` in an empty paragraph. Each outline lists the current document's H1–H6 headings in document order, including nested headings. Entries use block IDs, so repeated titles navigate independently. Navigation reveals collapsed ancestors locally and works in readonly mode. Only the `custom:table-of-contents` block is stored in JSON. A host without the renderer preserves the block through the existing custom-block fallback. Call `unregister()` to remove this editor's renderer and insertion command.
+
+### Limit block creation
+
+Pass `allowedBlockTypes: ['paragraph', 'heading', 'quote']` in NobitaOptions,
+set the same property on `<nobita-editor>` before connection, or supply the React
+prop at mount. Omission keeps all types. Paragraph is always available for empty
+lines and paste fallback. Existing blocks remain editable. Unsupported pasted
+blocks become paragraphs with their text or a textual representation of structured
+content. This is a creation preference. The host server must independently validate
+all submitted blocks, including children, loaded content and collaborative changes.
+With a list configured, declare the custom `type` on each slash command so the
+menu can filter it before invoking its factory. The entire result is checked.
+For excluded image uploads paste uses accompanying clipboard content or the filename.
