@@ -1,6 +1,9 @@
 // Internal view and controller members. Host API and document property names stay public.
 export const controllerMethods = [
-  'isPrinting', 'deferredView', 'renderers', 'commit', 'copyBlock', 'moveBlock', 'deleteBlock', 'deleteBlocks',
+  'columnStart', 'columnEnd', 'rowStart', 'rowEnd', 'renderRuns', 'refreshPageLink',
+  'focusPageLink', 'focusImageInput', 'focusImageCaption', 'textElement', 'selectionBefore',
+  'selectionAfter', 'element', 'popovers', 'allows', 'shortcut',
+  'siblings', 'fallbackLabel', 'isPrinting', 'deferredView', 'renderers', 'commit', 'copyBlock', 'moveBlock', 'deleteBlock', 'deleteBlocks',
   'duplicateBlocks', 'convert', 'render', 'layout',
   'renderCustomBlock', 'englishLabel', 'alignBlock', 'linkPage',
   'rowMoves', 'leaveGrid', 'focusAfterHistory', 'focusFirstCell', 'focusCell', 'caretOffset', 'setSelected', 'onHide',
@@ -25,7 +28,7 @@ export const controllerMethods = [
   'refreshPageLink', 'pastePlainText', 'composingTargets', 'textElement', 'resetToolbar', 'richTextSelector', 'getSignal', 'isComposingKey',
   'isEditingGroupTitle', 'clearDropIndicators', 'clearPendingMarks', 'setPendingMarks', 'syncToolbar',
   'hideToolbar', 'handleSelectionChange', 'localState', 'anchorColumnId', 'anchorRowId',
-  'sourceType', 'targetType', 'fallbackLabel', 'groupKey',
+  'sourceType', 'targetType', 'groupKey',
   'startColumn', 'endColumn', 'startRow', 'endRow', 'focusRowId', 'focusColumnId',
   'viewsWithColumn', 'visibleKeyFor', 'rowsFor', 'overrides', 'canDrop',
   'syncBlocks', 'syncBlockSelection', 'blockPins', 'windows', 'viewport', 'reveal',

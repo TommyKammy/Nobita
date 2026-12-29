@@ -179,14 +179,14 @@ function renderIcon<T>(definition: Icon, render: (tag: string, attributes: Attri
   return render('svg', definition.attributes, children);
 }
 
-export const icon = Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [
+export const icon = /* @__PURE__ */ (() => Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [
   name, renderIcon<string>(definition, (tag, attributes, content) => {
     let open = `<${tag}`;
     for (const [key, value] of Object.entries(attributes)) open += ` ${key}="${value}"`;
     if (content === undefined) return `${open}/>`;
     return `${open}>${typeof content === 'string' ? content : content.join('')}</${tag}>`;
   }),
-])) as Readonly<Record<IconName, string>>;
+])))() as Readonly<Record<IconName, string>>;
 
 export function createIcon(name: IconName): SVGSVGElement {
   const definition = definitions[name];

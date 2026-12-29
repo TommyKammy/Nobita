@@ -1264,4 +1264,92 @@ select[multiple].nb-db-detail-input {
 .nb-db-cover-setting { margin-bottom: 8px; }
 .nb-db-cover-hint { font-size: 11px; color: var(--nb-text-tertiary); margin-top: 2px; }
 
+.nb-db-viewtab-icon svg,
+.nb-db-typeicon svg,
+.nb-db-add-column svg,
+.nb-db-board-group-icon svg,
+.nb-db-board-group-op svg,
+.nb-db-board-add svg,
+.nb-db-detail-navbtn svg,
+.nb-db-detail-close svg,
+.nb-db-detail-field-icon svg,
+.nb-db-detail-page-head svg { width: 16px; height: 16px; }
+
+.nb-db-search-clear svg,
+.nb-db-colhead-chevron svg,
+.nb-db-row-expand svg,
+.nb-db-row-ops .nb-db-rowmenu svg,
+.nb-db-group-add svg,
+.nb-db-card-op svg { width: 14px; height: 14px; }
+
+.nb-db-row-check svg,
+.nb-db-new-record svg,
+.nb-db-inline-tool svg,
+.nb-db-detail-add svg { width: 15px; height: 15px; }
+
+.nb-db-search-toggle svg { width: 18px; height: 18px; }
+
+.nb-db-pop-actions button svg,
+.nb-db-filter-remove svg,
+.nb-db-property-move svg,
+.nb-db-property-eye svg { width: 13px; height: 13px; }
+
+.nb-db-view-layout-btn svg { width: 20px; height: 20px; }
+
+.nb-db-add-column:hover,
+.nb-db-row-expand:hover,
+.nb-db-row-ops .nb-db-rowmenu:hover,
+.nb-db-stat:hover,
+.nb-db-new-record:hover,
+.nb-db-group-add:hover,
+.nb-db-board-group-op:hover,
+.nb-db-card-op:hover,
+.nb-db-board-add:hover,
+.nb-db-pop-actions button:not(.danger):hover,
+.nb-db-opt:hover,
+.nb-db-filter-chip:hover,
+.nb-db-filter-add-chip:hover,
+.nb-db-detail-navbtn:hover:not(:disabled),
+.nb-db-detail-close:hover,
+.nb-db-detail-add:hover,
+.nb-db-filter-add:hover { background: var(--nb-hover); color: var(--nb-text); }
+
+:is(.nb-db, .nb-db-detail, .nb-db-popover, .nb-db-inline-toolbar)
+  :is(button, [role="button"], select, a[href], input:not(.nb-db-input), [tabindex]:not(.nb-db)):focus-visible,
+.nb-db-detail-text:focus-visible {
+  outline: 2px solid var(--nb-accent);
+  outline-offset: 1px;
+}
+
+@container (max-width: 560px) {
+  .nb-db-search-wrap { display: none; }
+}
+
+@media (hover: none) {
+  .nb-db-tools { opacity: 1; }
+  .nb-db-foot .nb-db-stat,
+  .nb-db-foot .nb-db-stat[data-calculated="false"] { opacity: 1; }
+  .nb-db-board-group-ops,
+  .nb-db-board-add,
+  .nb-db-group-add,
+  .nb-db-row-grip,
+  .nb-db-row-check { opacity: 1; }
+  .nb-db-row-ops { display: flex; opacity: 1; pointer-events: auto; }
+  .nb-db-card-ops { opacity: 1; pointer-events: auto; }
+}
+
+.nb-db-inline-toolbar[hidden] { display: none; }
+
+@media print {
+  .nb-db-tools, .nb-db-filter-bar { display: none !important; }
+}
+
+.nb-db-col-head:hover,
+.nb-db-stat-option:hover,
+.nb-db-group-toggle:hover,
+.nb-db-card:hover,
+.nb-db-properties-bulk button:hover,
+.nb-db-property-row:hover,
+.nb-db-group-setting:hover,
+.nb-db-detail-field:hover { background: var(--nb-hover); }
 `;

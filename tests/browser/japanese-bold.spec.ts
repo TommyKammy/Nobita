@@ -42,3 +42,14 @@ test('arithmetic and identifiers stay literal', async ({ page }) => {
   await page.keyboard.type(literal);
   await expect(page.locator('.nb-text')).toHaveText(literal);
 });
+
+test('typing at the beginning after conversion starts separate history', async ({ page }) => {
+  await page.keyboard.type('**a**日');
+  await page.evaluate(() => window.__editor!.focus('b1', 0));
+  await page.keyboard.type('xyz');
+  await expect(page.locator('.nb-text')).toHaveText('xyza日');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.nb-text')).toHaveText('a日');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.nb-text')).toHaveText('**a**日');
+});
