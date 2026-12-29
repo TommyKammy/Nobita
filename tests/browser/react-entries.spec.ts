@@ -42,7 +42,7 @@ async function openReact(page: Page, lite: boolean) {
             handle: ref,
           });
           return createElement(NobitaEditor, {
-            ref, doc, extensions: plugins, dictionary: { Untitled: '無題' },
+            ref, doc, extensions: plugins, allowedBlockTypes: ['quote'], dictionary: { Untitled: '無題' },
             onRelationSync() {},
             onChange(next, { source }) {
               log.push(source + ':' + revision);
@@ -78,6 +78,13 @@ async function openReact(page: Page, lite: boolean) {
 }
 
 for (const lite of [false, true]) {
+  test('React ' + (lite ? 'lite' : 'full') + ' restricts conversions on mount', async ({ page }) => {
+    await openReact(page, lite);
+    await page.locator('[data-block-id="text"] .nb-text').click();
+    await page.keyboard.press('ControlOrMeta+Alt+1');
+    expect(await page.evaluate(() => (window as any).handle.current.getDoc().blocks[0].type)).toBe('paragraph');
+  });
+
   test('React ' + (lite ? 'lite' : 'full') + ' preserves JSON feedback, undo and extension ownership', async ({ page }) => {
     await openReact(page, lite);
     const text = page.locator('[data-block-id="text"] .nb-text');

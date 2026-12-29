@@ -1,5 +1,18 @@
 /** Japanese editor UI messages. Import this module only when needed. */
 export const ja = {
+  'search:Table': '表 ひょう',
+  'search:Bulleted list': '箇条書き リスト',
+  'search:Numbered list': '番号 連番',
+  'search:Quote': '引用 引用文',
+  'search:Divider': '区切り線 水平線',
+  'search:Code block': 'コード ソース',
+  'search:Image': '画像 写真',
+  'search:Heading 1': '見出し タイトル1',
+  'search:Heading 2': '見出し タイトル2',
+  'search:Heading 3': '見出し タイトル3',
+  'search:Heading 4': '見出し タイトル4',
+  'search:Heading 5': '見出し タイトル5',
+  'search:Heading 6': '見出し タイトル6',
   'Loading table…': '表を読み込んでいます…',
   'Loading database…': 'データベースを読み込んでいます…',
   'Could not load table.': '表を読み込めませんでした。',

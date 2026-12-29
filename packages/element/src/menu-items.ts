@@ -22,6 +22,7 @@ import { blockIcon, type IconName } from './icons.js';
 import type { MenuItem } from './menu.js';
 
 export interface SlashMenuContext {
+  allows(type: BlockType): boolean;
   t: Translate;
   convert(type: BlockType, props?: Partial<BlockProps>): void;
   insertText(text: string): void;
@@ -33,6 +34,7 @@ export interface SlashMenuContext {
 }
 
 export interface BlockMenuContext {
+  allows(type: BlockType): boolean;
   t: Translate;
   block: Block;
   getDoc(): Doc;
@@ -107,6 +109,9 @@ const slashBlocks: SlashBlockPreset[] = [
 
 function translateItems(items: MenuItem[], t: Translate): MenuItem[] {
   for (const item of items) {
+    const key = `search:${item.label}`;
+    const aliases = t(key);
+    if (aliases !== key) item.keywords = [...(item.keywords ?? []), ...aliases.split(/\s+/u)];
     const label = t(item.label);
     if (label !== item.label) {
       item.englishLabel = item.label;
@@ -120,7 +125,7 @@ function translateItems(items: MenuItem[], t: Translate): MenuItem[] {
 
 export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
   const mod = /\bMac\b|\biPad\b|\biPhone\b/u.test(navigator.platform);
-  const items: MenuItem[] = slashBlocks.map(({ type, level, shortcut, ...item }) => ({
+  const items: MenuItem[] = slashBlocks.filter(item => context.allows(item.type)).map(({ type, level, shortcut, ...item }) => ({
     ...item,
     icon: blockIcon(type, level),
     ...(shortcut && { shortcut: shortcutLabel(mod, shortcut) }),
@@ -165,29 +170,27 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
     dateItem('Now', 'clock', () => formatDateTimeValue(new Date()))
   );
 
-  items.push(
-    {
-      label: 'Table',
-      description: 'Simple editable table',
-      icon: 'table',
-      group: 'Data',
-      keywords: ['grid', 'spreadsheet', 'sheet', 'rows'],
-      action: () => context.convert('table'),
-    },
-    {
-      label: 'Database',
-      description: 'Rows with typed properties',
-      icon: 'database',
-      group: 'Data',
-      keywords: ['properties', 'data', 'table', 'records', 'select'],
-      action: () =>
-        context.convert('database', {
-          database: createDatabaseData({ variant: 'database' }),
-        }),
-    }
-  );
+  if (context.allows('table')) items.push({
+    label: 'Table',
+    description: 'Simple editable table',
+    icon: 'table',
+    group: 'Data',
+    keywords: ['grid', 'spreadsheet', 'sheet', 'rows'],
+    action: () => context.convert('table'),
+  });
+  if (context.allows('database')) items.push({
+    label: 'Database',
+    description: 'Rows with typed properties',
+    icon: 'database',
+    group: 'Data',
+    keywords: ['properties', 'data', 'table', 'records', 'select'],
+    action: () =>
+      context.convert('database', {
+        database: createDatabaseData({ variant: 'database' }),
+      }),
+  });
 
-  if (context.linkPage) {
+  if (context.linkPage && context.allows('page')) {
     items.push({
       label: 'Link page',
       description: 'Insert a link to another page',
@@ -197,7 +200,7 @@ export function buildSlashMenuItems(context: SlashMenuContext): MenuItem[] {
       action: () => context.linkPage?.(),
     });
   }
-  if (context.createPage) {
+  if (context.createPage && context.allows('page')) {
     items.push({
       label: 'New page',
       description: 'Create and link a new page',
@@ -243,6 +246,7 @@ export function buildBlockMenuItems(context: BlockMenuContext): MenuItem[] {
   const blockId = block.id;
   const items: MenuItem[] = [];
   for (const entry of TURN_INTO_TYPES) {
+    if (!context.allows(entry.type)) continue;
     const active =
       block.type === entry.type &&
       (entry.type !== 'heading' ||

@@ -1,5 +1,5 @@
 import type { CollaborationAdapter, RemoteDocUpdate } from './collab.js';
-import type { Doc, DocChange, EditorSelection } from './types.js';
+import type { Doc, DocChange, Point, EditorSelection } from './types.js';
 import { findBlock } from './doc.js';
 
 export interface StoreOptions {
@@ -14,12 +14,15 @@ export interface UpdateOptions {
   mergeKey?: string;
   /** Undo a completed command to its document and caret with transient command text removed. */
   undoBase?: { doc: Doc; selection: EditorSelection | null };
+  /** Keep a literal command snapshot in sync with merged typing after it. */
+  extendUndo?: (doc: Doc, caret: Point) => { doc: Doc; selection: EditorSelection } | undefined;
   /** Selection to publish with the change. */
   selection?: EditorSelection | null;
   source?: string;
 }
 
 interface HistoryEntry {
+  extendUndo: UpdateOptions['extendUndo'];
   before: Doc;
   after: Doc;
   selectionBefore: EditorSelection | null;
@@ -125,6 +128,7 @@ export class EditorStore {
     this.#lastEntry = null;
     if (!this.#historyAdapter && options.history && previous !== doc) {
       this.#undo.push({
+        extendUndo: undefined,
         before: previous,
         after: doc,
         selectionBefore: null,
@@ -155,18 +159,25 @@ export class EditorStore {
       const mergeKey = options.mergeKey;
       const last = this.#undo[this.#undo.length - 1];
       const canMerge =
-        mergeKey !== undefined &&
+        !options.undoBase && mergeKey !== undefined &&
         last !== undefined &&
         last === this.#lastEntry &&
         last.mergeKey === mergeKey &&
         now - last.time <= this.#mergeWindow &&
         this.#redo.length === 0;
-      if (canMerge) {
+      const base = canMerge && selectionAfter && last.extendUndo && sameSelection(last.selectionAfter, selectionBefore)
+        && last.extendUndo(next, selectionAfter.focus);
+      if (canMerge && (!last.extendUndo || base)) {
+        if (base) {
+          last.before = base.doc;
+          last.selectionBefore = base.selection;
+        }
         last.after = next;
         last.selectionAfter = selectionAfter;
         last.time = now;
       } else {
         const entry: HistoryEntry = {
+          extendUndo: options.extendUndo,
           before: options.undoBase?.doc ?? previous,
           after: next,
           selectionBefore: options.undoBase ? options.undoBase.selection : selectionBefore,

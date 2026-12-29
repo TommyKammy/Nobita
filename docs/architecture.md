@@ -242,6 +242,12 @@ Markdown shortcuts run inside `insertText`:
 - Inline shortcuts are checked when a closing delimiter is followed by a space:
   `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `[label](url)`.
 
+- A Japanese character or Japanese punctuation immediately after `**bold**`
+  also triggers bold without a space. During IME composition this check waits
+  for confirmation. Undo restores the literal delimiters. In shared documents
+  the adapter resolves the committed caret against peer edits first. Formatting
+  is a separate transaction, so later keystrokes have their own undo steps.
+
 ## Commands and block operations
 
 Tree operations live in `core/doc.ts`: `splitBlock`, `mergeBlockWithPrevious`,

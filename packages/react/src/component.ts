@@ -33,7 +33,7 @@ export interface NobitaReactHandle<Host extends NobitaEditorElement = NobitaEdit
   redo(): boolean;
 }
 
-export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'virtualize' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
+export interface NobitaEditorProps extends Pick<NobitaOptions, 'collaboration' | 'databaseProvider' | 'resolveDatabase' | 'onRelationSync' | 'virtualize' | 'allowedBlockTypes' | 'dictionary' | 'sanitizeMediaUrl' | 'onBlockedMediaUrl'> {
   doc?: Doc | string;
   /** Installed per editor and disposed in reverse order when the list changes or on unmount. */
   extensions?: readonly NobitaExtension[];
@@ -66,6 +66,12 @@ export function createReactEditor<Host extends NobitaEditorElement>(tag: string,
 
     // Publish callbacks from committed renders only, before applying a new doc.
     useLayoutEffect(() => { callbacks.current = props; });
+
+    // React 18 serializes array props on custom elements as attributes.
+    useLayoutEffect(() => {
+      const editor = hostRef.current?.editor;
+      if (editor) editor.allowedBlockTypes = props.allowedBlockTypes;
+    }, [props.allowedBlockTypes]);
 
     // Apply policy before the document, including the first controlled render.
     useLayoutEffect(() => {

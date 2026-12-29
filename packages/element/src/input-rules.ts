@@ -1,6 +1,6 @@
 import {
-  atomicRangeAt, createBlock, insertBlockRelative, insertTextAt, matchBlockMarkdown,
-  matchInlineMarkdown, plainText, runsLength, setBlockType, sliceRuns, type Block, type Doc,
+  applyMarkPatch, atomicRangeAt, createBlock, insertBlockRelative, insertTextAt, matchBlockMarkdown,
+  matchInlineMarkdown, plainText, runsLength, setBlockType, sliceRuns, type BlockType, type Block, type Doc,
 } from '@nobita-editor/core';
 import { replaceBlockText } from './selection.js';
 
@@ -35,9 +35,9 @@ export function deletionRange(block: Block, offset: number, backward: boolean, t
 }
 
 /** Resolve a space-triggered Markdown shortcut without touching the mounted selection. */
-export function markdownShortcut(doc: Doc, block: Block, offset: number, before: string) {
+export function markdownShortcut(doc: Doc, block: Block, offset: number, before: string, allows: (type: BlockType) => boolean) {
   const blockMatch = offset === before.length && matchBlockMarkdown(before + ' ');
-  if (blockMatch) {
+  if (blockMatch && allows(blockMatch.type)) {
     doc = setBlockType(doc, block.id, blockMatch.type, blockMatch.props);
     doc = replaceBlockText(doc, block.id, []);
     let blockId = block.id;
@@ -61,4 +61,25 @@ export function markdownShortcut(doc: Doc, block: Block, offset: number, before:
     caret: { blockId: block.id, offset: at + 1 },
     inline: true,
   };
+}
+
+/** Only newly typed or confirmed Japanese text can trigger a preceding bold span. */
+export function japaneseBold(runs: Block['text'], start: number, end: number) {
+  const text = plainText(runs);
+  const trigger = /(?<!\*)\*\*([^*\n]+)\*\*(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}、。！？「」])/gu;
+  const prefix = text.slice(0, end);
+  let match;
+  do {
+    match = trigger.exec(prefix);
+    if (!match) return null;
+  } while (trigger.lastIndex < start);
+  const open = match.index;
+  const close = trigger.lastIndex - 2;
+  const span = sliceRuns(runs, open, close + 2);
+  if (span.some(r => r.marks?.mention || r.marks?.page || r.marks?.code)) return null;
+  return applyMarkPatch([
+    ...sliceRuns(runs, 0, open),
+    ...sliceRuns(runs, open + 2, close),
+    ...sliceRuns(runs, close + 2, text.length),
+  ], open, close - 2, { bold: true });
 }

@@ -287,4 +287,9 @@ export const styles: string = /* css */ `
 }
 .nb-table-menu-actions button:disabled { color: var(--nb-text-tertiary); cursor: default; }
 .nb-table-menu-actions button.danger { color: #b91c1c; }
+
+.nb-table-add-column svg,
+.nb-table-add-row svg,
+.nb-table-add-corner svg { width: 14px; height: 14px; }
+.nb-table-menu-actions button:hover { background: var(--nb-hover); }
 `;

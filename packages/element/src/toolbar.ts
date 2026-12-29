@@ -170,13 +170,13 @@ function turnIntoKey(type: BlockType, level: HeadingLevel | undefined): string {
 }
 
 function createTurnIntoPopover(
-  overlay: HTMLElement, t: Translate
+  overlay: HTMLElement, t: Translate, allows: (type: BlockType) => boolean
 ): PopoverList<TurnIntoValue> {
   return new PopoverList(overlay, {
     ariaLabel: t('Turn into'),
     className: 'nb-align-popover nb-turninto-popover',
     selectable: true,
-    rows: TURN_INTO_TYPES.map(entry =>
+    rows: TURN_INTO_TYPES.filter(entry => allows(entry.type)).map(entry =>
       labeledRow(
         { type: entry.type, level: entry.level },
         turnIntoKey(entry.type, entry.level),
@@ -217,7 +217,8 @@ export class Toolbar {
     onAlign: (align: TextAlign) => void,
     onTurnInto: (type: BlockType, level?: HeadingLevel) => void,
     onHighlight: (color: PaletteColor | null) => void,
-    onTextColor: (color: PaletteColor | null) => void
+    onTextColor: (color: PaletteColor | null) => void,
+    private readonly allows: (type: BlockType) => boolean
   ) {
     this.#overlay = overlay;
     this.#onToggle = onToggle;
@@ -267,7 +268,7 @@ export class Toolbar {
 
   #ensureTurnInto(): PopoverList<TurnIntoValue> {
     if (!this.#turnIntoPopover) {
-      const popover = createTurnIntoPopover(this.#overlay, this.t);
+      const popover = createTurnIntoPopover(this.#overlay, this.t, this.allows);
       popover.onHide = () => {
         this.#turnIntoButton.setAttribute('aria-expanded', 'false');
       };
