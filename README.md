@@ -44,9 +44,9 @@ Nobita is a from-scratch block editor built with **TypeScript 7.0.2**. It takes 
 
 ## Quick start
 
-**[Nobita v0.1.1](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.1)** · [Download standalone ZIP](https://github.com/TommyKammy/Nobita/releases/download/v0.1.1/nobita-0.1.1-standalone.zip) · [Changelog](CHANGELOG.md) · [Build and verify the archives](docs/release.md)
+**[Nobita v0.2.0](https://github.com/TommyKammy/Nobita/releases/tag/v0.2.0)** · [Download standalone ZIP](https://github.com/TommyKammy/Nobita/releases/download/v0.2.0/nobita-0.2.0-standalone.zip) · [Changelog](CHANGELOG.md) · [Build and verify the archives](docs/release.md)
 
-To try the standalone build, extract `nobita-0.1.1-standalone.zip` and open `index.html`. The example keeps edits in memory. Use **Download JSON** before closing the page. To embed it, copy `nobita.global.js` alongside your HTML file and put this snippet in the body.
+To try the standalone build, extract `nobita-0.2.0-standalone.zip` and open `index.html`. The example keeps edits in memory. Use **Download JSON** before closing the page. To embed it, copy `nobita.global.js` alongside your HTML file and put this snippet in the body.
 
 ```html
 <div id="note"></div>

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/TommyKammy/Nobita/releases/tag/v0.2.0) (2026-12-29)
+
+### Added
+
+- Hosts can limit block creation with `allowedBlockTypes` in the editor, custom element and React wrapper. Existing blocks remain editable. Excluded pasted blocks fall back to paragraphs. [Block creation policy](docs/public-api.md#limit-block-creation)
+- Dictionaries can add menu search aliases. In Japanese, both `/表` and `/table` find the table command.
+- Typing a Japanese character or punctuation after `**bold**` applies bold without a space. IME input waits for confirmation. ([#69](https://github.com/TommyKammy/Nobita/pull/69))
+- Core exposes `validateDoc` for strict storage checks with a path and reason on failure. The tolerant `parseDoc` loader and version-1 document format are unchanged. [Validation guide](docs/public-api.md#validate-before-storage)
+
+### Fixed
+
+- Local storage releases Web Locks after a write conflict so subsequent saves can proceed on Node.js 26.
+
+### Packages
+
+- Use the published `@nobita-editor` scope for all six packages. Update imports from the former `@nobita` scope when upgrading from older GitHub archives.
+
 ## [0.1.1](https://github.com/TommyKammy/Nobita/releases/tag/v0.1.1) (2026-12-23)
 
 ### Fixed

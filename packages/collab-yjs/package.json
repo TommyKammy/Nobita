@@ -1,6 +1,6 @@
 {
   "name": "@nobita-editor/collab-yjs",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "description": "Yjs collaboration adapter for the Nobita editor.",
   "license": "MIT",
