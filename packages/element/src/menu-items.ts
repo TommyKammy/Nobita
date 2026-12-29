@@ -109,6 +109,9 @@ const slashBlocks: SlashBlockPreset[] = [
 
 function translateItems(items: MenuItem[], t: Translate): MenuItem[] {
   for (const item of items) {
+    const key = `search:${item.label}`;
+    const aliases = t(key);
+    if (aliases !== key) item.keywords = [...(item.keywords ?? []), ...aliases.split(/\s+/u)];
     const label = t(item.label);
     if (label !== item.label) {
       item.englishLabel = item.label;

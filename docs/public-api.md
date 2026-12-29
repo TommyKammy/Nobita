@@ -364,3 +364,9 @@ all submitted blocks, including children, loaded content and collaborative chang
 With a list configured, declare the custom `type` on each slash command so the
 menu can filter it before invoking its factory. The entire result is checked.
 For excluded image uploads paste uses accompanying clipboard content or the filename.
+
+### Menu search aliases
+
+Any dictionary can add whitespace-separated search terms under `search:` plus
+the original English menu label. For example, `{ Table: 'Tableau', 'search:Table': 'grille matrice' }`
+keeps the translated label, English label and built-in keywords searchable.

@@ -114,3 +114,15 @@ test('translated controls keep table commands and callout values independent of 
   expect(await page.evaluate(() => window.__editor!.doc.blocks[1]!.props.table!.rows.length)).toBe(2);
   await expect(cell).toHaveText('Delete');
 });
+
+for (const query of ['表', 'table']) {
+  test(`Japanese table command matches /${query}`, async ({ page }) => {
+    await openFixture(page);
+    await page.evaluate(async () => (await import('/dictionary.ts')).mount('ja'));
+    await page.locator('[data-block-id="b2"] .nb-text').click();
+    await page.keyboard.type('/');
+    await page.keyboard.insertText(query);
+    await page.getByRole('menuitem').filter({ hasText: 'テーブル' }).first().click();
+    expect(await page.evaluate(() => window.__editor!.doc.blocks[1]!.type)).toBe('table');
+  });
+}
