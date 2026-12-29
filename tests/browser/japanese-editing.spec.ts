@@ -18,7 +18,7 @@ async function setup(page: Page, shared: boolean) {
   const cdp = await page.context().newCDPSession(page);
   return {
     start: () => cdp.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 }),
-    confirm: () => cdp.send('Input.insertText', { text: '日' }),
+    confirm: (text = '日') => cdp.send('Input.insertText', { text }),
     cancel: () => cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 }),
   };
 }
@@ -89,6 +89,18 @@ test.describe('Japanese composition', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Uses the Chromium IME protocol');
   for (const shared of [false, true]) {
     const mode = shared ? 'Yjs' : 'local';
+    test(mode + ' confirms Japanese bold and undoes to literal text', async ({ page }) => {
+      const ime = await setup(page, shared);
+      await selectRange(page, 'p', 0, 'p', 4);
+      await page.keyboard.type('ここは**太字**');
+      await ime.start();
+      await expect(page.locator('.nb-m-bold')).toHaveCount(0);
+      await ime.confirm('です');
+      await checkBody(page, 'ここは太字です', shared);
+      await expect(page.locator('.nb-m-bold')).toHaveText(shared ? ['太字', '太字'] : ['太字']);
+      await page.keyboard.press('Control+z');
+      await checkBody(page, 'ここは**太字**です', shared);
+    });
     for (const kind of ['table', 'database'] as const) {
       test(mode + ' restores a selected ' + kind + ' cell on cancellation', async ({ page }) => {
         const { ime, cell, check } = await setupCell(page, kind, shared);

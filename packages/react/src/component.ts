@@ -67,6 +67,12 @@ export function createReactEditor<Host extends NobitaEditorElement>(tag: string,
     // Publish callbacks from committed renders only, before applying a new doc.
     useLayoutEffect(() => { callbacks.current = props; });
 
+    // React 18 serializes array props on custom elements as attributes.
+    useLayoutEffect(() => {
+      const editor = hostRef.current?.editor;
+      if (editor) editor.allowedBlockTypes = props.allowedBlockTypes;
+    }, [props.allowedBlockTypes]);
+
     // Apply policy before the document, including the first controlled render.
     useLayoutEffect(() => {
       const element = hostRef.current;
@@ -221,7 +227,6 @@ export function createReactEditor<Host extends NobitaEditorElement>(tag: string,
     return createElement(tag, {
       ref: hostRef,
       ...(props.virtualize !== undefined && { virtualize: props.virtualize }),
-      ...(props.allowedBlockTypes && { allowedBlockTypes: props.allowedBlockTypes }),
       ...(props.dictionary && { dictionary: props.dictionary }),
       ...(props.className ? { class: props.className } : {}),
       ...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {}),

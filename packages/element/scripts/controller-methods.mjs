@@ -1,5 +1,6 @@
 // Internal view and controller members. Host API and document property names stay public.
 export const controllerMethods = [
+  'ariaLabel', 'danger', 'trigger', 'fallback', 'description',
   'columnStart', 'columnEnd', 'rowStart', 'rowEnd', 'renderRuns', 'refreshPageLink',
   'focusPageLink', 'focusImageInput', 'focusImageCaption', 'textElement', 'selectionBefore',
   'selectionAfter', 'element', 'popovers', 'allows', 'shortcut',
@@ -24,8 +25,7 @@ export const controllerMethods = [
   'openRenameView', 'openViewProperties', 'openFilterPopover', 'openGroupPopover', 'openSortPopover',
   'openStatPopover', 'duplicateColumn', 'duplicateRow', 'moveColumn', 'moveView', 'moveGroup',
   'addView', 'addCard', 'moveCard', 'clearSelectedRow', 'pasteIntoRichText', 'toggleInlineTag',
-  'focusImageCaption', 'focusImageInput', 'focusPageLink',
-  'refreshPageLink', 'pastePlainText', 'composingTargets', 'textElement', 'resetToolbar', 'richTextSelector', 'getSignal', 'isComposingKey',
+  'pastePlainText', 'composingTargets', 'resetToolbar', 'richTextSelector', 'getSignal', 'isComposingKey',
   'isEditingGroupTitle', 'clearDropIndicators', 'clearPendingMarks', 'setPendingMarks', 'syncToolbar',
   'hideToolbar', 'handleSelectionChange', 'localState', 'anchorColumnId', 'anchorRowId',
   'sourceType', 'targetType', 'groupKey',
@@ -34,7 +34,7 @@ export const controllerMethods = [
   'syncBlocks', 'syncBlockSelection', 'blockPins', 'windows', 'viewport', 'reveal',
   'rebindParent', 'triggerLength', 'startX', 'startY', 'startIndex', 'endIndex', 'marginX', 'marginY',
   'overscan', 'searchQuery', 'readonlyActiveViewId',
-  'labelClass', 'focusAfter', 'revealed', 'filtered', 'matched',
+  'labelClass', 'revealed', 'filtered', 'matched',
   'refreshMedia', 'onClose', 'shapes', 'databases', 'section', 'selectable',
   'place', 'dismiss', 'composing', 'custom', 'moved', 'targetId', 'cleanup',
 ];

@@ -31,8 +31,23 @@ test('allow list retains loaded content and limits slash, conversion, shortcuts 
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, composed: true }));
   });
   await page.keyboard.type("!");
+  await page.keyboard.press('Enter');
+  await page.locator('nobita-editor').evaluate(host => {
+    const clipboardData = new DataTransfer();
+    const database = {
+      title: '議事録', columns: [{ id: 'c', name: '内容', type: 'text' }],
+      rows: [{ id: 'r', cells: { c: { text: '詳細' } }, page: { content: [{ text: '行の本文' }] } }],
+    };
+    clipboardData.setData('application/x-nobita+json', JSON.stringify({
+      blocks: [{ type: 'database', props: { database } }],
+    }));
+    host.shadowRoot!.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+  });
   const blocks = await page.locator('nobita-editor').evaluate(el =>
     (el as HTMLElement & { doc: import('@nobita-editor/core').Doc }).doc.blocks);
+  expect(blocks.some(b => b.type === 'database')).toBe(false);
+  const paragraphs = blocks.filter(b => b.type === 'paragraph').flatMap(b => b.text.map(r => r.text)).join('');
+  for (const value of ['議事録', '詳細', '行の本文']) expect(paragraphs).toContain(value);
   expect(blocks.filter(b => b.type === 'heading').map(b => b.id)).toEqual(['b1']);
   expect(blocks.some(b => b.type === 'paragraph' && b.text.some(r => r.text.includes('pasted!')))).toBe(true);
 });

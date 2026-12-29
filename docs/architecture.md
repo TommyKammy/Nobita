@@ -244,7 +244,9 @@ Markdown shortcuts run inside `insertText`:
 
 - A Japanese character or Japanese punctuation immediately after `**bold**`
   also triggers bold without a space. During IME composition this check waits
-  for confirmation. Undo restores the literal delimiters.
+  for confirmation. Undo restores the literal delimiters. In shared documents
+  the adapter resolves the committed caret against peer edits first. Formatting
+  is a separate transaction, so later keystrokes have their own undo steps.
 
 ## Commands and block operations
 

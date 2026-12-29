@@ -1,5 +1,7 @@
 import {
   diffDocs,
+  findBlock,
+  type Block, type Doc, type Point,
   sameSelection,
   type EditorSelection,
   type InlineMark,
@@ -17,7 +19,8 @@ export function connect(
   root: ShadowRoot,
   overlay: HTMLElement,
   restore: (selection?: EditorSelection | null, repaint?: string) => void,
-  takeMarks: () => InlineMark | undefined
+  takeMarks: () => InlineMark | undefined,
+  format: (doc: Doc, caret: Point, runs: Block['text'], data: string) => boolean
 ) {
   const events = new AbortController(),
     capture = { capture: true, signal: events.signal };
@@ -215,6 +218,11 @@ export function connect(
       cellCopy = undefined;
       if (data || update.doc !== initial) store.applyRemote(update.doc);
       initial = undefined;
+      // The adapter resolves the caret against peer edits before we format.
+      if (data && point && target.rowId === undefined && store.doc === update.doc) {
+        const block = findBlock(update.doc.blocks, point.blockId);
+        if (block && block.type !== 'code' && format(update.doc, point, block.text, data)) return;
+      }
       if (cancelled) {
         cancelled.restore();
         return;

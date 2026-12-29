@@ -19,6 +19,8 @@ test('Japanese text closes bold without capturing the suffix', async ({ page }) 
   await expect(input.locator('.nb-m-bold')).toHaveText('太字');
   await page.keyboard.press('Control+z');
   await expect(input).toHaveText('ここは**太字**です');
+  expect(await page.evaluate(() => window.__editor!.doc.blocks[0]!.text))
+    .toEqual([{ text: 'ここは**太字**です' }]);
 });
 
 test('IME commit formats once and undo restores literal input', async ({ page }) => {

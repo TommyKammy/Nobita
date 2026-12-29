@@ -50,6 +50,7 @@ import {
   safeHref,
   selectedTopLevelBlocks,
   setBlockAlign,
+  normalizeRuns,
   setBlockType,
   setHighlightInRange,
   setCalloutTone,
@@ -254,6 +255,7 @@ export class EditorBase implements BlockHost {
   readonly store: EditorStore;
   #placeholderValue: string;
   readonly #hostElement: HTMLElement;
+  allowedBlockTypes: NobitaOptions['allowedBlockTypes'];
   #options: { [K in keyof NobitaOptions]: NobitaOptions[K] | undefined };
   #readonly: boolean;
   #page!: HTMLElement;
@@ -354,6 +356,7 @@ export class EditorBase implements BlockHost {
     this.t = createTranslator(options.dictionary);
     this.#hostElement = host;
     this.#options = { ...options };
+    this.allowedBlockTypes = options.allowedBlockTypes;
     this.#placeholderValue = options.placeholder ?? defaultPlaceholder;
     this.#readonly = options.readonly ?? false;
     const doc =
@@ -456,7 +459,7 @@ export class EditorBase implements BlockHost {
           const marks = this.#pendingMarks;
           this.#pendingMarks = undefined;
           return marks;
-        });
+        }, this.#formatJapanese.bind(this));
       if (version === this.#connectionVersion) this.#disconnect = disconnect;
       else disconnect();
     }).finally(() => {
@@ -2188,7 +2191,7 @@ export class EditorBase implements BlockHost {
   }
 
   #allows = (type: BlockType): boolean =>
-    type === 'paragraph' || (this.#options.allowedBlockTypes?.includes(type) ?? true);
+    type === 'paragraph' || (this.allowedBlockTypes?.includes(type) ?? true);
 
   #restrictBlocks(blocks: Block[], existing: Block[] = []): Block[] {
     const previous = new Map(flattenBlocks(existing).map(b => [b.id, b.type]));
@@ -2197,11 +2200,12 @@ export class EditorBase implements BlockHost {
       if (this.#allows(block.type) || previous.get(block.id) === block.type) {
         return children.some((child, i) => child !== block.children[i]) ? { ...block, children } : block;
       }
-      const text = isCustomBlockType(block.type) && block.props.data !== undefined
-        ? [plainText(block.text), JSON.stringify(block.props.data)].filter(Boolean).join(' ')
-        : !isTextualBlock(block) && !isCustomBlockType(block.type)
-          ? blocksToMarkdown({ ...this.doc, blocks: [{ ...block, children: [] }] }, { title: false })
-          : block.text;
+      // A Markdown database export omits row pages and the database title.
+      const data = block.props.database ?? block.props.data;
+      const text = data !== undefined
+        ? [plainText(block.text), JSON.stringify(data)].filter(Boolean).join(' ')
+        : block.text.length || isTextualBlock(block) ? block.text
+        : blocksToMarkdown({ ...this.doc, blocks: [{ ...block, children: [] }] }, { title: false });
       return createBlock('paragraph', { id: block.id, text, children });
     };
     return blocks.map(visit);
@@ -2216,7 +2220,7 @@ export class EditorBase implements BlockHost {
       if (caret) this.#restoreSelection(caret);
       return;
     }
-    if (this.#options.allowedBlockTypes) next = { ...next, blocks: this.#restrictBlocks(next.blocks, this.doc.blocks) };
+    if (this.allowedBlockTypes) next = { ...next, blocks: this.#restrictBlocks(next.blocks, this.doc.blocks) };
     const previous = this.#localDatabases();
     if (previous.size) {
       const remaining = this.#localDatabases(next.blocks);
@@ -2241,29 +2245,34 @@ export class EditorBase implements BlockHost {
     return { blockId, offset: view.caretOffset() };
   }
 
+  // Adapters record transactions directly, so publish the literal state before the command.
+  #prepareUndo(doc: Doc, selection: EditorSelection): boolean {
+    if (!this.#disconnect) return true;
+    this.store.update(() => doc, { history: false, selection });
+    return this.doc === doc && !this.#readonly && !this.#destroyed;
+  }
+
   #formatJapanese(doc: Doc, caret: Point, runs: Block['text'], inserted: string): boolean {
     if (!/[^\x00-\x7F]/u.test(inserted)) return false;
     const formatted = japaneseBold(runs, caret.offset - inserted.length, caret.offset);
     if (!formatted) return false;
     const { blockId, offset } = caret;
-    if (this.#disconnect) {
-      this.store.update(() => doc, { history: false, selection: caretSelection(caret) });
-      if (this.doc !== doc || this.#readonly || this.#destroyed) return true;
-    }
+    const selection = caretSelection(caret);
+    if (!this.#prepareUndo(doc, selection)) return true;
     const end = offset - 4;
     this.#commit(replaceBlockText(doc, blockId, formatted),
       caretSelection({ blockId, offset: end }), {
         mergeKey: `text:${blockId}`,
-        undoBase: { doc, selection: caretSelection(caret) },
+        undoBase: { doc, selection },
         extendUndo(next, point) {
           const block = findBlock(next.blocks, blockId);
           if (!block || point.offset <= end ||
               !plainText(block.text).startsWith(plainText(formatted).slice(0, end))) return;
           return {
-            doc: replaceBlockText(next, blockId, [
+            doc: replaceBlockText(next, blockId, normalizeRuns([
               ...sliceRuns(runs, 0, offset),
-              ...sliceRuns(block.text, end, runsLength(block.text)),
-            ]),
+              ...sliceRuns(block.text, end, Infinity),
+            ])),
             selection: caretSelection({ blockId, offset: point.offset + 4 }),
           };
         },
@@ -2831,7 +2840,7 @@ export class EditorBase implements BlockHost {
 
   #preparePastedBlocks(blocks: Block[]): Block[] {
     if (this.#options.sanitizeMediaUrl) blocks = sanitizeBlocksMedia(blocks, this.#checkMedia);
-    return this.#options.allowedBlockTypes ? this.#restrictBlocks(blocks) : blocks;
+    return this.allowedBlockTypes ? this.#restrictBlocks(blocks) : blocks;
   }
 
   #insertBlocks(blocks: Block[]): void {
@@ -3615,7 +3624,7 @@ export class EditorBase implements BlockHost {
       const block = findBlock(this.doc.blocks, blockId);
       if (block?.type === 'paragraph' && !block.children.length && plainText(block.text) === '/') {
         for (const command of this.#slashBlocks.values()) {
-          if (this.#options.allowedBlockTypes && (!command.type || !this.#allows(command.type))) continue;
+          if (this.allowedBlockTypes && (!command.type || !this.#allows(command.type))) continue;
           items.push({
             label: command.label,
             ...(command.group && { group: command.group }),
@@ -3654,11 +3663,7 @@ export class EditorBase implements BlockHost {
     if (ids.size !== tree.length || flattenBlocks(doc.blocks).some(child => ids.has(child.id))) return;
     const clean = replaceBlockText(doc, blockId, []);
     const caret = caretSelection({ blockId, offset: 0 });
-    // A collaboration adapter owns undo snapshots and records changes as separate transactions.
-    if (this.#disconnect) {
-      this.store.update(() => clean, { history: false, selection: caret });
-      if (this.doc !== clean || this.#readonly || this.#destroyed) return;
-    }
+    if (!this.#prepareUndo(clean, caret)) return;
     this.store.update(() => insertBlockRelative(clean, blockId, card, 'before'), {
       undoBase: { doc: clean, selection: caret },
       selection: caret,

@@ -356,10 +356,11 @@ Type `/toc`, `/table of contents` or `/目次` in an empty paragraph. Each outli
 
 Pass `allowedBlockTypes: ['paragraph', 'heading', 'quote']` in NobitaOptions,
 set the same property on `<nobita-editor>` before connection, or supply the React
-prop at mount. Omission keeps all types. Paragraph is always available for empty
+prop in React 18 or later. Omission keeps all types. Paragraph is always available for empty
 lines and paste fallback. Existing blocks remain editable. Unsupported pasted
 blocks become paragraphs with their text or a textual representation of structured
-content. This is a creation preference. The host server must independently validate
+content. Excluded databases use JSON so their title and row pages survive.
+This is a creation preference. The host server must independently validate
 all submitted blocks, including children, loaded content and collaborative changes.
 With a list configured, declare the custom `type` on each slash command so the
 menu can filter it before invoking its factory. The entire result is checked.
